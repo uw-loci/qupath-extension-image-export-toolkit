@@ -2122,8 +2122,12 @@ public class RenderedConfigPane extends VBox {
         setVisibleManaged(textColorBox, true);
         setVisibleManaged(formatInfoLabel, true);
         setVisibleManaged(infoLabelSection, true);
+        setVisibleManaged(splitChannelSection, true);
+        setVisibleManaged(splitStainsSection, true);
 
         // Conditional sections / controls -- delegate to existing update fns
+        updateSplitStainsVisibility(splitStainsCheck.isSelected());
+        updateSvgVectorCapVisibility(formatCombo.getValue() == OutputFormat.SVG);
         updateModeVisibility(modeCombo.getValue());
         updateRegionTypeVisibility(regionTypeCombo.getValue());
         updateDisplaySettingsVisibility(displaySettingsCombo.getValue());
