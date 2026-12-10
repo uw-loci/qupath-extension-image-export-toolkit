@@ -528,9 +528,47 @@ int quietDrawAnnotationText(java.awt.Graphics2D g2d, java.awt.image.BufferedImag
     return drawn
 }
 
+// Show names: each drawn object's name just above the middle of its bounding box, shape kept.
+// Detection names only at full resolution (downsample 1 or less), as QuPath's viewer shows them.
+int quietDrawObjectNames(java.awt.Graphics2D g2d, java.awt.image.BufferedImage backdrop, imageData, Map t,
+                         int x, int y, int w, int h, int outW, int outH, double downsample,
+                         java.awt.Color fixedText, String background) {
+    if (!t.showNames || imageData == null) return 0
+    String textClass = t.annotationTextClass ? t.annotationTextClass.trim() : null
+    def region = qupath.lib.regions.ImageRegion.createInstance(x, y, w, h, 0, 0)
+    def hierarchy = imageData.getHierarchy()
+    def comparator = qupath.lib.objects.DefaultPathObjectComparator.getInstance()
+    def named = { objects -> objects.findAll { it.hasROI() && it.getName() != null && !it.getName().trim().isEmpty() }
+            .sort(false, comparator) }
+    def objects = []
+    if (t.includeAnnotations) objects.addAll(named(hierarchy.getAnnotationsForRegion(region, null)))
+    if (t.includeDetections && downsample <= 1.0d) objects.addAll(named(hierarchy.getAllDetectionsForRegion(region, null)))
+    int minDim = Math.min(outW, outH)
+    int requested = (t.annotationTextFontSize ?: 0) as int
+    int fontSize = requested <= 0 ? Math.max(12, minDim.intdiv(40)) : quietFontSize(requested, minDim)
+    int drawn = 0
+    for (def o : objects) {
+        if (quietIsAnnotationText(o, textClass)) continue
+        def roi = o.getROI()
+        double cx = (roi.getBoundsX() + roi.getBoundsWidth() / 2.0d - x) / downsample
+        double top = (roi.getBoundsY() - y) / downsample
+        double bottom = (roi.getBoundsY() + roi.getBoundsHeight() - y) / downsample
+        if (cx < 0 || cx >= outW || top >= outH || bottom < 0) continue
+        quietPlacedText(g2d, o.getName(), cx, top, true, fontSize, outW, outH, fixedText, background, backdrop)
+        drawn++
+    }
+    return drawn
+}
+
 // One line of plain text centered on a point, moved inward where it would cross the image edge
 void quietCenteredText(java.awt.Graphics2D g2d, String text, double cx, double cy, int fontSize, int outW, int outH,
                        java.awt.Color fixedText, String background, java.awt.image.BufferedImage backdrop) {
+    quietPlacedText(g2d, text, cx, cy, false, fontSize, outW, outH, fixedText, background, backdrop)
+}
+
+// One line of plain text centered on cx, either centered on y or with its box ending 2 px above y
+void quietPlacedText(java.awt.Graphics2D g2d, String text, double cx, double y, boolean above, int fontSize, int outW,
+                     int outH, java.awt.Color fixedText, String background, java.awt.image.BufferedImage backdrop) {
     def savedComposite = g2d.getComposite()
     def savedAA = g2d.getRenderingHint(java.awt.RenderingHints.KEY_TEXT_ANTIALIASING)
     def savedFont = g2d.getFont()
@@ -545,7 +583,7 @@ void quietCenteredText(java.awt.Graphics2D g2d, String text, double cx, double c
         int descent = fm.getDescent()
         int pad = quietBoxPad(fontSize)
         int textX = (int) Math.round(cx - textWidth / 2.0d)
-        int textY = (int) Math.round(cy + (ascent - descent) / 2.0d)
+        int textY = above ? (int) Math.round(y) - 2 - pad - descent : (int) Math.round(y + (ascent - descent) / 2.0d)
         textX = Math.max(pad, Math.min(textX, outW - pad - textWidth))
         textY = Math.max(ascent + pad, Math.min(textY, outH - pad - descent))
         int boxX = textX - pad
@@ -625,7 +663,7 @@ List quietMapClassEntries(layer) {
     return entries
 }
 
-// Draw the text in QuIET's order: annotation text, scale bar, map scale, panel label, channel and object legend,
+// Draw the text in QuIET's order: annotation text, object names, scale bar, map scale, panel label, channel and object legend,
 // info label.
 // t: the textOverlay settings; mapScale: null, [classes: rows] or [colorMap:, min:, max:, title:]
 void quietDrawTextOverlays(java.awt.Graphics2D g2d, java.awt.image.BufferedImage result, imageData, display, Map t,
@@ -634,6 +672,7 @@ void quietDrawTextOverlays(java.awt.Graphics2D g2d, java.awt.image.BufferedImage
     def textColor = quietColor(t.textColor)
     String background = t.background ?: 'AUTO'
     quietDrawAnnotationText(g2d, result, imageData, t, x, y, w, h, outW, outH, downsample, textColor, background)
+    if (objectsDrawn) quietDrawObjectNames(g2d, result, imageData, t, x, y, w, h, outW, outH, downsample, textColor, background)
     if (t.showScaleBar) {
         def cal = imageData.getServer().getPixelCalibration()
         if (cal.hasPixelSizeMicrons()) {
