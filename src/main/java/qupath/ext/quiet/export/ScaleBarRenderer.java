@@ -242,8 +242,11 @@ public class ScaleBarRenderer {
 
     /**
      * Pick the closest "nice" bar length to the target.
+     *
+     * @param targetMicrons wanted length in microns
+     * @return the nearest of the round lengths the renderer uses, in microns
      */
-    private static double pickNiceLength(double targetMicrons) {
+    public static double pickNiceLength(double targetMicrons) {
         double best = NICE_LENGTHS[0];
         double bestDiff = Math.abs(targetMicrons - best);
         for (double candidate : NICE_LENGTHS) {
