@@ -216,7 +216,9 @@ class AnnotationTextTest {
                 .renderMode(RenderedExportConfig.RenderMode.CLASSIFIER_OVERLAY).classifierName("c").build();
         var perAnnotation = RenderedExportConfig.Builder.from(objects)
                 .regionType(RenderedExportConfig.RegionType.ALL_ANNOTATIONS).build();
-        for (var cfg : List.of(objects, classifier, perAnnotation)) {
+        var density = RenderedExportConfig.Builder.from(objects)
+                .renderMode(RenderedExportConfig.RenderMode.DENSITY_MAP_OVERLAY).densityMapName("d").build();
+        for (var cfg : List.of(objects, classifier, perAnnotation, density)) {
             String script = RenderedScriptGenerator.generate(cfg);
             assertDoesNotThrow(() -> new GroovyShell().parse(script), cfg.getRenderMode().name());
         }
