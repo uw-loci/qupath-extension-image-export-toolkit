@@ -331,12 +331,7 @@ public class PanelRecipePane extends VBox {
         // Completeness guard: a recipe must carry every key for its category.
         // A partial recipe is rejected cleanly rather than applied piecemeal.
         var expectedKeys = QuietPreferences.recipeKeyNames(category);
-        var missing = new java.util.ArrayList<String>();
-        for (String key : expectedKeys) {
-            if (!recipe.getSettings().containsKey(key)) {
-                missing.add(key);
-            }
-        }
+        var missing = QuietPreferences.missingRecipeKeys(category, recipe.getSettings());
         if (!missing.isEmpty()) {
             logger.warn("Recipe {} is missing {} of {} keys for category {}",
                     file.getName(), missing.size(), expectedKeys.size(), category);

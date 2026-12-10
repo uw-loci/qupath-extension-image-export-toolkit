@@ -1332,6 +1332,27 @@ public class QuietPreferences {
         return recipeKeysFor(category).keySet();
     }
 
+    /**
+     * The recipe keys a loaded recipe lacks for its category. Keys added after recipes
+     * first shipped are not counted, since {@link #restoreCategoryPreferences} sets them to
+     * their defaults.
+     *
+     * @param category the recipe's category
+     * @param settings the recipe's key/value settings
+     * @return the missing keys, in recipe order; empty when the recipe is complete
+     */
+    public static java.util.List<String> missingRecipeKeys(ExportCategory category,
+                                                           java.util.Map<String, String> settings) {
+        var filled = withRecipeDefaults(settings);
+        var missing = new java.util.ArrayList<String>();
+        for (String key : recipeKeyNames(category)) {
+            if (!filled.containsKey(key)) {
+                missing.add(key);
+            }
+        }
+        return missing;
+    }
+
     /** Recipe keys added after recipes first shipped, with the value an older recipe means. */
     private static final java.util.Map<String, String> RECIPE_DEFAULTS_WHEN_ABSENT = java.util.Map.of(
             PREFIX + "rendered.annotationTextClass", "",
