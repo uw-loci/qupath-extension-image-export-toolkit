@@ -44,6 +44,31 @@ public class PublicationAdviceChecker {
         // Utility class
     }
 
+    /** At most this many selected images are read for the per-image checks. */
+    public static final int MAX_IMAGES = DuplicateImageChecker.MAX_IMAGES;
+
+    /**
+     * Run all applicable checks for a selection, saying when only part of it was read.
+     *
+     * @param category      the export category
+     * @param config        the category-specific config object, or null
+     * @param images        metadata for the first {@link #MAX_IMAGES} selected images
+     * @param selectedCount how many images are selected
+     * @return list of advice items (may be empty if no issues found)
+     */
+    public static List<AdviceItem> check(ExportCategory category, Object config,
+                                         List<ImageContext> images, int selectedCount) {
+        var items = check(category, config, images);
+        if (selectedCount > MAX_IMAGES) {
+            items.add(new AdviceItem(AdviceSeverity.INFO,
+                    resources.getString("advice.imageCap.title"),
+                    String.format(Locale.ROOT, resources.getString("advice.imageCap.description"),
+                            MAX_IMAGES, MAX_IMAGES, selectedCount),
+                    null, resources.getString("advice.imageCap.action"), null));
+        }
+        return items;
+    }
+
     /**
      * Run all applicable checks for the given export category and configuration.
      *

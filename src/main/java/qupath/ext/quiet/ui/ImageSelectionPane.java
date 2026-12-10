@@ -70,9 +70,6 @@ public class ImageSelectionPane extends VBox {
     private static final ResourceBundle resources =
             ResourceBundle.getBundle("qupath.ext.quiet.ui.strings");
 
-    /** Maximum number of images to scan for advice metadata. */
-    private static final int ADVICE_IMAGE_SCAN_LIMIT = 10;
-
     private final QuPathGUI qupath;
     private final Stage ownerStage;
 
@@ -657,56 +654,63 @@ public class ImageSelectionPane extends VBox {
         adviceCategory = category;
         adviceConfig = config;
         int generation = ++adviceGeneration;
-        var contextEntries = new ArrayList<ProjectImageEntry<BufferedImage>>();
-        List<ImageContext> imageContexts = buildImageContexts(contextEntries);
-        List<AdviceItem> items = PublicationAdviceChecker.check(category, config, imageContexts);
-        advicePane.update(withDuplicateItems(items));
-        adviceScanning = false;
+        var selected = new ArrayList<>(getSelectedEntries());
+        advicePane.update(withDuplicateItems(
+                PublicationAdviceChecker.check(category, config, List.of())));
+        adviceScanning = !selected.isEmpty();
         updateDuplicateScan(category);
-        if (category == ExportCategory.RENDERED && config instanceof RenderedExportConfig rc
-                && !imageContexts.isEmpty()) {
-            adviceScanning = true;
-            analyzeDisplayAsync(generation, category, rc, imageContexts, contextEntries);
+        if (!selected.isEmpty()) {
+            readAdviceAsync(generation, category, config, selected);
         }
         updateAdviceButtonStyle();
     }
 
     /**
-     * Work out which channels will be drawn and which look empty on a reduced-size read,
-     * off the FX thread, then refresh the advice.
+     * Read the selected images (up to {@link PublicationAdviceChecker#MAX_IMAGES}) off the FX
+     * thread: their metadata and, for a Rendered export, the channels the export will draw
+     * and which look empty on a reduced-size read. Then refresh the advice.
      */
-    private void analyzeDisplayAsync(int generation, ExportCategory category,
-                                     RenderedExportConfig config,
-                                     List<ImageContext> contexts,
-                                     List<ProjectImageEntry<BufferedImage>> entries) {
+    private void readAdviceAsync(int generation, ExportCategory category, Object config,
+                                 List<ProjectImageEntry<BufferedImage>> selected) {
         Thread worker = new Thread(() -> {
-            var enriched = new ArrayList<ImageContext>();
-            var analyzer = new ImageContextReader.DisplayAnalyzer(config);
-            for (int i = 0; i < contexts.size(); i++) {
-                ImageContext context = contexts.get(i);
+            var contexts = new ArrayList<ImageContext>();
+            var analyzer = category == ExportCategory.RENDERED
+                    && config instanceof RenderedExportConfig rc
+                    ? new ImageContextReader.DisplayAnalyzer(rc) : null;
+            int limit = Math.min(selected.size(), PublicationAdviceChecker.MAX_IMAGES);
+            for (int i = 0; i < limit && generation == adviceGeneration; i++) {
+                var entry = selected.get(i);
                 try {
-                    var imageData = entries.get(i).readImageData();
+                    var imageData = entry.readImageData();
                     try {
-                        context = analyzer.analyze(context, imageData);
+                        var context = ImageContextReader.read(entry.getImageName(), imageData);
+                        if (analyzer != null) {
+                            try {
+                                context = analyzer.analyze(context, imageData);
+                            } catch (Exception e) {
+                                logger.debug("Failed to analyze channels for advice from {}: {}",
+                                        entry.getImageName(), e.getMessage());
+                            }
+                        }
+                        contexts.add(context);
                     } finally {
                         imageData.getServer().close();
                     }
                 } catch (Exception e) {
-                    logger.debug("Failed to analyze channels for advice from {}: {}",
-                            entries.get(i).getImageName(), e.getMessage());
+                    logger.debug("Failed to read metadata for advice from {}: {}",
+                            entry.getImageName(), e.getMessage());
                 }
-                enriched.add(context);
             }
             Platform.runLater(() -> {
                 if (generation != adviceGeneration) {
                     return; // a newer update owns the pane
                 }
-                advicePane.update(withDuplicateItems(
-                        PublicationAdviceChecker.check(category, config, enriched)));
+                advicePane.update(withDuplicateItems(PublicationAdviceChecker.check(
+                        category, config, contexts, selected.size())));
                 adviceScanning = false;
                 updateAdviceButtonStyle();
             });
-        }, "quiet-advice-channels");
+        }, "quiet-advice-images");
         worker.setDaemon(true);
         worker.start();
     }
@@ -870,34 +874,6 @@ public class ImageSelectionPane extends VBox {
             adviceButton.setStyle("-fx-font-weight: bold;");
             adviceButton.setText(resources.getString("advice.button.show"));
         }
-    }
-
-    /**
-     * Build ImageContext metadata from the first N selected images.
-     * Only reads server metadata (no pixel data).
-     */
-    private List<ImageContext> buildImageContexts(
-            List<ProjectImageEntry<BufferedImage>> contextEntries) {
-        var entries = getSelectedEntries();
-        int limit = Math.min(entries.size(), ADVICE_IMAGE_SCAN_LIMIT);
-        var contexts = new ArrayList<ImageContext>();
-
-        for (int i = 0; i < limit; i++) {
-            var entry = entries.get(i);
-            try {
-                var imageData = entry.readImageData();
-                try {
-                    contexts.add(ImageContextReader.read(entry.getImageName(), imageData));
-                    contextEntries.add(entry);
-                } finally {
-                    imageData.getServer().close();
-                }
-            } catch (Exception e) {
-                logger.debug("Failed to read metadata for advice from {}: {}",
-                        entry.getImageName(), e.getMessage());
-            }
-        }
-        return contexts;
     }
 
     // Script action handlers - set by ExportWizard
