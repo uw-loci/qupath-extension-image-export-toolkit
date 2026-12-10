@@ -187,6 +187,8 @@ your specific export configuration against key QUAREP-LiMi recommendations:
 
 In Panel / Montage, the Scale section also warns, under its controls, when cells are drawn at different microns per figure pixel (more than 5 % from the median; the cells are named, with the reason: "Same scale in every cell" is off, or an image has no pixel size) and when a fixed scale bar length is under 5 % of the image width, with the length that would be about 15 %.
 
+**Repeated images.** In a Rendered batch and in Panel / Montage, QuIET also checks the selected images for repeats and shows the result as advice; nothing is written into an image and no export is blocked. Two selected entries that open the same source file and the same region (the whole image) give a warning naming both. Different images that look alike give a lower-level note naming each pair and how they match: same orientation, mirrored, rotated by a quarter turn or 180 degrees, or with inverted contrast. The comparison uses a reduced-size read (at most 512 px on the long side) turned into a 32 x 32 brightness grid, and a difference hash (each cell brighter or darker than its right neighbor) compared over the eight rotations and mirror images and over inverted contrast. Images that are blank or nearly flat are skipped, so empty fields do not match each other. A flag is only something to look at: serial sections and fields from the same slide can legitimately look alike, and a rotation by an angle other than a quarter turn, or a repeated region inside one image, is not detected. At most 50 images are compared; when the selection is larger, the advice says so. In Panel / Montage with an object-crop recipe, the same-file warning is not given because each crop shows its own region.
+
 Each advice item identifies the specific config section to fix (e.g., "-> Scale Bar
 section"). When you navigate back to Step 2, those sections are highlighted with
 colored borders matching the advice severity, so you can find and fix the issue
@@ -977,6 +979,7 @@ src/main/java/qupath/ext/quiet/
     AdviceItem.java                # Single advice result (severity, title, config section ref)
     AdviceSeverity.java            # ERROR, WARNING, INFO
     ImageContext.java              # Per-image metadata for advice checks
+    DuplicateImageChecker.java     # Repeated and near-duplicate image check
     PublicationAdviceChecker.java  # QUAREP-LiMi guideline checks
   export/                          # Export logic + script generation
     ExportCategory.java            # RENDERED, MASK, RAW, TILED, OBJECT_CROPS, PANEL

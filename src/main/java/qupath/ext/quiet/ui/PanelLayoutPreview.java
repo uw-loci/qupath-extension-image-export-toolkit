@@ -23,6 +23,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import qupath.ext.quiet.advice.AdviceItem;
+import qupath.ext.quiet.advice.DuplicateImageChecker;
 import qupath.ext.quiet.advice.PublicationAdviceChecker;
 import qupath.ext.quiet.export.CellFitMode;
 import qupath.ext.quiet.export.ObjectCropConfig;
@@ -95,6 +96,7 @@ public class PanelLayoutPreview extends Pane {
     /** Called with the scale advice for the placed cells whenever it changes. */
     private java.util.function.Consumer<List<AdviceItem>> adviceListener = items -> { };
     private List<AdviceItem> lastAdvice = List.of();
+    private List<AdviceItem> duplicateItems = List.of();
     private PanelExportConfig panelConfig;
 
     private boolean fixedCellSize;
@@ -220,8 +222,54 @@ public class PanelLayoutPreview extends Pane {
         }
         dragSourceIndex = -1;
         dragHoverIndex = -1;
+        duplicateItems = List.of();
         loadThumbnailsAsync();
+        scanDuplicatesAsync();
         redraw();
+    }
+
+    /** Read a reduced-size copy of each entry off the FX thread and report repeated images. */
+    private void scanDuplicatesAsync() {
+        var snapshot = new ArrayList<>(entries);
+        if (snapshot.size() < 2) {
+            return;
+        }
+        Thread worker = new Thread(() -> {
+            var candidates = new ArrayList<DuplicateImageChecker.Candidate>();
+            int limit = Math.min(snapshot.size(), DuplicateImageChecker.MAX_IMAGES);
+            for (int i = 0; i < limit; i++) {
+                var entry = snapshot.get(i);
+                try {
+                    var imageData = entry.readImageData();
+                    try {
+                        var candidate = DuplicateImageChecker.read(entry.getImageName(), imageData);
+                        // An object crop shows different regions of one file, so only the pixel match counts
+                        candidates.add(recipe instanceof ObjectCropConfig
+                                ? new DuplicateImageChecker.Candidate(candidate.name(), null, candidate.grid())
+                                : candidate);
+                    } finally {
+                        imageData.getServer().close();
+                    }
+                } catch (Exception e) {
+                    logger.debug("Failed to read {} for the duplicate check: {}",
+                            entry.getImageName(), e.getMessage());
+                }
+            }
+            for (int i = limit; i < snapshot.size(); i++) {
+                candidates.add(new DuplicateImageChecker.Candidate(
+                        snapshot.get(i).getImageName(), null, null));
+            }
+            var found = DuplicateImageChecker.check(candidates);
+            Platform.runLater(() -> {
+                if (entries.size() != snapshot.size() || !entries.containsAll(snapshot)) {
+                    return; // the selection changed while reading
+                }
+                duplicateItems = found;
+                publishAdvice();
+            });
+        }, "quiet-panel-duplicates");
+        worker.setDaemon(true);
+        worker.start();
     }
 
     /**
@@ -592,7 +640,10 @@ public class PanelLayoutPreview extends Pane {
                     entries.get(i).getImageName(), cell[0], cell[1], cell[2]));
         }
         int[] cs = cellSize();
-        publishAdvice(PublicationAdviceChecker.checkPanel(panelConfig, cs[0], cs[1], cells));
+        var items = new ArrayList<>(
+                PublicationAdviceChecker.checkPanel(panelConfig, cs[0], cs[1], cells));
+        items.addAll(duplicateItems);
+        publishAdvice(items);
     }
 
     private void publishAdvice(List<AdviceItem> items) {
