@@ -164,8 +164,15 @@ public class ExportMetadataWriter {
                 pw.println();
             }
 
+            boolean byDpi = category == ExportCategory.RENDERED && renderedConfig != null
+                    && renderedConfig.getTargetDpi() > 0;
             pw.println("Export Category: " + category.getDisplayName());
-            pw.println("Downsample: " + formatDouble(downsample) + "x");
+            if (byDpi) {
+                pw.println("Resolution: set by target DPI " + renderedConfig.getTargetDpi()
+                        + " (each image's downsample follows from its own pixel size)");
+            } else {
+                pw.println("Downsample: " + formatDouble(downsample) + "x");
+            }
             pw.println();
 
             for (var group : channelGroups) {
@@ -194,16 +201,21 @@ public class ExportMetadataWriter {
                 pw.println();
             }
 
-            // Pixel size from the first group that has calibration
-            PixelCalibration cal = null;
-            for (var group : channelGroups) {
-                if (group.calibration() != null
-                        && group.calibration().hasPixelSizeMicrons()) {
-                    cal = group.calibration();
-                    break;
+            if (byDpi) {
+                writeTargetDpiPixelSizes(pw, channelGroups, renderedConfig,
+                        new File(outputDir, ExportManifest.FILE_NAME).isFile());
+            } else {
+                // Pixel size from the first group that has calibration
+                PixelCalibration cal = null;
+                for (var group : channelGroups) {
+                    if (group.calibration() != null
+                            && group.calibration().hasPixelSizeMicrons()) {
+                        cal = group.calibration();
+                        break;
+                    }
                 }
+                writePixelSizeInfo(pw, cal, downsample);
             }
-            writePixelSizeInfo(pw, cal, downsample);
 
             if (!endLines.isEmpty()) {
                 pw.println();
@@ -748,6 +760,35 @@ public class ExportMetadataWriter {
     // ------------------------------------------------------------------
     // Shared helpers
     // ------------------------------------------------------------------
+
+    /**
+     * Write the output pixel size each source pixel size gets under a target DPI, and point
+     * to the manifest for the per-image values.
+     *
+     * @param manifestWritten true when export_manifest.csv is beside export_info.txt
+     */
+    private static void writeTargetDpiPixelSizes(PrintWriter pw, List<ChannelGroup> channelGroups,
+                                                 RenderedExportConfig config,
+                                                 boolean manifestWritten) {
+        var sizes = new java.util.LinkedHashSet<Double>();
+        for (var group : channelGroups) {
+            if (group.calibration() != null && group.calibration().hasPixelSizeMicrons()) {
+                sizes.add(group.calibration().getAveragedPixelSizeMicrons());
+            }
+        }
+        if (sizes.isEmpty()) {
+            pw.println("Pixel Size: Not calibrated (a target DPI needs a pixel size)");
+        }
+        for (double original : sizes) {
+            double used = config.computeEffectiveDownsample(original);
+            pw.println("Pixel Size: " + formatDouble(original * used) + " um/px"
+                    + " (downsample " + formatDouble(used) + "x"
+                    + " from " + formatDouble(original) + " um/px)");
+        }
+        if (manifestWritten) {
+            pw.println("Each image's downsample and output pixel size: " + ExportManifest.FILE_NAME);
+        }
+    }
 
     /**
      * Write pixel size information line.
