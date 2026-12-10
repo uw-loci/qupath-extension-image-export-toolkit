@@ -17,6 +17,7 @@ import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.embed.swing.SwingFXUtils;
 import javafx.geometry.Insets;
+import javafx.geometry.Pos;
 import javafx.scene.Scene;
 import javafx.scene.control.Button;
 import javafx.scene.control.CheckBox;
@@ -46,6 +47,7 @@ import javafx.util.Duration;
 import javafx.util.StringConverter;
 
 import qupath.ext.quiet.export.ClassNames;
+import qupath.ext.quiet.export.ColorBlindSimulator;
 import qupath.ext.quiet.export.MapOverlaySource;
 import qupath.ext.quiet.export.OutputFormat;
 import qupath.ext.quiet.export.RenderedExportConfig;
@@ -283,6 +285,10 @@ public class RenderedConfigPane extends VBox {
     private Stage previewStage;
     private ImageView previewView;
     private Label previewStatus;
+    private BufferedImage previewRendered;
+    private ComboBox<ColorBlindSimulator.Type> previewCdvBox;
+    private Label previewCdvNote;
+    private int previewCdvToken;
     private boolean previewRendering;
     private boolean previewDirty;
     private final PauseTransition previewDebounce = new PauseTransition(Duration.millis(300));
@@ -3102,7 +3108,8 @@ public class RenderedConfigPane extends VBox {
         previewStatus.setText("Updating...");
         renderPreviewAsync(preview -> {
             if (previewView != null) {
-                previewView.setImage(SwingFXUtils.toFXImage(preview, null));
+                previewRendered = preview;
+                applyPreviewSimulation();
             }
             if (previewStatus != null) {
                 previewStatus.setText(LIVE_PREVIEW_HINT);
@@ -3247,7 +3254,30 @@ public class RenderedConfigPane extends VBox {
 
         var status = new Label(LIVE_PREVIEW_HINT);
         status.setStyle("-fx-font-size: 0.85em; -fx-text-fill: " + ThemeColors.MUTED + ";");
-        var pane = new VBox(5, new StackPane(imageView), status);
+        var cdvBox = new ComboBox<ColorBlindSimulator.Type>();
+        cdvBox.getItems().setAll(ColorBlindSimulator.Type.values());
+        cdvBox.setValue(ColorBlindSimulator.Type.NORMAL);
+        cdvBox.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(ColorBlindSimulator.Type t) {
+                return t == null
+                        ? ""
+                        : resources.getString("rendered.preview.cdv." + t.name().toLowerCase(java.util.Locale.ROOT));
+            }
+
+            @Override
+            public ColorBlindSimulator.Type fromString(String s) {
+                return null;
+            }
+        });
+        var cdvRow = new HBox(6, new Label(resources.getString("rendered.preview.cdv.label")), cdvBox);
+        cdvRow.setAlignment(Pos.CENTER_LEFT);
+        var cdvNote = new Label(resources.getString("rendered.preview.cdv.note"));
+        cdvNote.setWrapText(true);
+        cdvNote.setStyle("-fx-font-size: 0.85em; -fx-text-fill: " + ThemeColors.MUTED + ";");
+        cdvNote.setVisible(false);
+        cdvNote.setManaged(false);
+        var pane = new VBox(5, cdvRow, new StackPane(imageView), cdvNote, status);
         pane.setPadding(new Insets(5));
 
         var stage = new Stage();
@@ -3259,11 +3289,47 @@ public class RenderedConfigPane extends VBox {
             previewStage = null;
             previewView = null;
             previewStatus = null;
+            previewRendered = null;
+            previewCdvBox = null;
+            previewCdvNote = null;
+            previewCdvToken++;
         });
         previewStage = stage;
         previewView = imageView;
         previewStatus = status;
+        previewRendered = preview;
+        previewCdvBox = cdvBox;
+        previewCdvNote = cdvNote;
+        cdvBox.valueProperty().addListener((obs, o, n) -> applyPreviewSimulation());
         stage.show();
+    }
+
+    /** Show the last rendered preview through the chosen color vision simulation; the simulation runs off the FX thread. */
+    private void applyPreviewSimulation() {
+        if (previewView == null || previewRendered == null || previewCdvBox == null) {
+            return;
+        }
+        final BufferedImage source = previewRendered;
+        final ColorBlindSimulator.Type type = previewCdvBox.getValue();
+        final int token = ++previewCdvToken;
+        boolean simulated = type != ColorBlindSimulator.Type.NORMAL;
+        previewCdvNote.setVisible(simulated);
+        previewCdvNote.setManaged(simulated);
+        if (!simulated) {
+            previewView.setImage(SwingFXUtils.toFXImage(source, null));
+            return;
+        }
+        Thread t = new Thread(() -> {
+            BufferedImage shown = ColorBlindSimulator.simulate(source, type);
+            Platform.runLater(() -> {
+                if (token == previewCdvToken && previewView != null) {
+                    previewView.setImage(SwingFXUtils.toFXImage(shown, null));
+                }
+            });
+        });
+        t.setDaemon(true);
+        t.setName("quiet-preview-cdv");
+        t.start();
     }
 
     public String getClassifierName() {
