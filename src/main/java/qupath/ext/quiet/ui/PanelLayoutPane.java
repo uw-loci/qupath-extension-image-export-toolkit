@@ -1557,6 +1557,7 @@ public class PanelLayoutPane extends VBox {
     private PanelExportConfig.Builder panelBuilder() {
         var builder = new PanelExportConfig.Builder()
                 .recipeCategory(lastRecipeCategory)
+                .recipeConfig(recipeConfig)
                 .rows(rowsSpinner.getValue())
                 .cols(colsSpinner.getValue())
                 .gutterX(gutterXSpinner.getValue())
