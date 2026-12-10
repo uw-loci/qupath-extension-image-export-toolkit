@@ -44,6 +44,7 @@ import org.slf4j.LoggerFactory;
 
 import qupath.ext.quiet.advice.AdviceItem;
 import qupath.ext.quiet.advice.AdviceSeverity;
+import qupath.ext.quiet.advice.DuplicateImageChecker;
 import qupath.ext.quiet.advice.ImageContext;
 import qupath.ext.quiet.advice.ImageContextReader;
 import qupath.ext.quiet.advice.PublicationAdviceChecker;
@@ -86,6 +87,9 @@ public class ImageSelectionPane extends VBox {
     private Object adviceConfig;
     private int adviceGeneration;
     private boolean adviceScanning;
+    private String duplicateKey;
+    private int duplicateGeneration;
+    private List<AdviceItem> duplicateItems = List.of();
     private final javafx.animation.PauseTransition adviceRefresh =
             new javafx.animation.PauseTransition(javafx.util.Duration.millis(400));
 
@@ -645,8 +649,9 @@ public class ImageSelectionPane extends VBox {
         var contextEntries = new ArrayList<ProjectImageEntry<BufferedImage>>();
         List<ImageContext> imageContexts = buildImageContexts(contextEntries);
         List<AdviceItem> items = PublicationAdviceChecker.check(category, config, imageContexts);
-        advicePane.update(items);
+        advicePane.update(withDuplicateItems(items));
         adviceScanning = false;
+        updateDuplicateScan(category);
         if (category == ExportCategory.RENDERED && config instanceof RenderedExportConfig rc
                 && !imageContexts.isEmpty()) {
             adviceScanning = true;
@@ -684,11 +689,83 @@ public class ImageSelectionPane extends VBox {
                 if (generation != adviceGeneration) {
                     return; // a newer update owns the pane
                 }
-                advicePane.update(PublicationAdviceChecker.check(category, config, enriched));
+                advicePane.update(withDuplicateItems(
+                        PublicationAdviceChecker.check(category, config, enriched)));
                 adviceScanning = false;
                 updateAdviceButtonStyle();
             });
         }, "quiet-advice-channels");
+        worker.setDaemon(true);
+        worker.start();
+    }
+
+    /** The items plus the duplicate-image items found so far for the current selection. */
+    private List<AdviceItem> withDuplicateItems(List<AdviceItem> items) {
+        if (duplicateItems.isEmpty()) {
+            return items;
+        }
+        var all = new ArrayList<>(items);
+        all.addAll(duplicateItems);
+        return all;
+    }
+
+    /**
+     * Start the duplicate-image check when the selection changed since the last one; it
+     * reads a reduced-size copy of each image off the FX thread and refreshes the advice.
+     */
+    private void updateDuplicateScan(ExportCategory category) {
+        var entries = getSelectedEntries();
+        if (category != ExportCategory.RENDERED || entries.size() < 2) {
+            duplicateKey = null;
+            duplicateItems = List.of();
+            duplicateGeneration++;
+            return;
+        }
+        var key = new StringBuilder();
+        for (var entry : entries) {
+            key.append(entry.getID()).append(';');
+        }
+        if (key.toString().equals(duplicateKey)) {
+            return;
+        }
+        duplicateKey = key.toString();
+        duplicateItems = List.of();
+        int generation = ++duplicateGeneration;
+        var snapshot = new ArrayList<>(entries);
+        Thread worker = new Thread(() -> {
+            var candidates = new ArrayList<DuplicateImageChecker.Candidate>();
+            int limit = Math.min(snapshot.size(), DuplicateImageChecker.MAX_IMAGES);
+            for (int i = 0; i < limit; i++) {
+                var entry = snapshot.get(i);
+                try {
+                    var imageData = entry.readImageData();
+                    try {
+                        candidates.add(DuplicateImageChecker.read(entry.getImageName(), imageData));
+                    } finally {
+                        imageData.getServer().close();
+                    }
+                } catch (Exception e) {
+                    logger.debug("Failed to read {} for the duplicate check: {}",
+                            entry.getImageName(), e.getMessage());
+                }
+            }
+            // Images past the cap are counted but not read
+            for (int i = limit; i < snapshot.size(); i++) {
+                candidates.add(new DuplicateImageChecker.Candidate(
+                        snapshot.get(i).getImageName(), null, null));
+            }
+            var found = DuplicateImageChecker.check(candidates);
+            Platform.runLater(() -> {
+                if (generation != duplicateGeneration || found.isEmpty()) {
+                    return;
+                }
+                duplicateItems = found;
+                var merged = new ArrayList<>(advicePane.getItems());
+                merged.addAll(found);
+                advicePane.update(merged);
+                updateAdviceButtonStyle();
+            });
+        }, "quiet-advice-duplicates");
         worker.setDaemon(true);
         worker.start();
     }
