@@ -498,6 +498,29 @@ public class QuietPreferences {
     private static final BooleanProperty panelScaleBarBold =
             PathPrefs.createPersistentPreference(PREFIX + "panel.scaleBar.bold", true);
 
+    private static final BooleanProperty panelInsetShow =
+            PathPrefs.createPersistentPreference(PREFIX + "panel.inset.show", false);
+    private static final StringProperty panelInsetSource =
+            PathPrefs.createPersistentPreference(PREFIX + "panel.inset.source", "ANNOTATION");
+    private static final StringProperty panelInsetSourceClass =
+            PathPrefs.createPersistentPreference(PREFIX + "panel.inset.sourceClass", "");
+    private static final DoubleProperty panelInsetSourceX =
+            PathPrefs.createPersistentPreference(PREFIX + "panel.inset.sourceX", 0.4);
+    private static final DoubleProperty panelInsetSourceY =
+            PathPrefs.createPersistentPreference(PREFIX + "panel.inset.sourceY", 0.4);
+    private static final DoubleProperty panelInsetSourceW =
+            PathPrefs.createPersistentPreference(PREFIX + "panel.inset.sourceW", 0.15);
+    private static final DoubleProperty panelInsetSourceH =
+            PathPrefs.createPersistentPreference(PREFIX + "panel.inset.sourceH", 0.15);
+    private static final IntegerProperty panelInsetMagnification =
+            PathPrefs.createPersistentPreference(PREFIX + "panel.inset.magnification", 4);
+    private static final StringProperty panelInsetPosition =
+            PathPrefs.createPersistentPreference(PREFIX + "panel.inset.position", "UPPER_RIGHT");
+    private static final StringProperty panelInsetFrameColor =
+            PathPrefs.createPersistentPreference(PREFIX + "panel.inset.frameColor", "#FFFF00");
+    private static final IntegerProperty panelInsetFrameWidth =
+            PathPrefs.createPersistentPreference(PREFIX + "panel.inset.frameWidth", 0);
+
     private QuietPreferences() {
         // Utility class
     }
@@ -1100,6 +1123,30 @@ public class QuietPreferences {
 
     public static boolean isPanelScaleBarBold() { return panelScaleBarBold.get(); }
     public static void setPanelScaleBarBold(boolean value) { panelScaleBarBold.set(value); }
+
+    // --- Panel inset ---
+    public static boolean isPanelInsetShow() { return panelInsetShow.get(); }
+    public static void setPanelInsetShow(boolean value) { panelInsetShow.set(value); }
+    public static String getPanelInsetSource() { return panelInsetSource.get(); }
+    public static void setPanelInsetSource(String value) { panelInsetSource.set(value != null ? value : "ANNOTATION"); }
+    public static String getPanelInsetSourceClass() { return panelInsetSourceClass.get(); }
+    public static void setPanelInsetSourceClass(String value) { panelInsetSourceClass.set(value != null ? value : ""); }
+    public static double getPanelInsetSourceX() { return panelInsetSourceX.get(); }
+    public static void setPanelInsetSourceX(double value) { panelInsetSourceX.set(value); }
+    public static double getPanelInsetSourceY() { return panelInsetSourceY.get(); }
+    public static void setPanelInsetSourceY(double value) { panelInsetSourceY.set(value); }
+    public static double getPanelInsetSourceW() { return panelInsetSourceW.get(); }
+    public static void setPanelInsetSourceW(double value) { panelInsetSourceW.set(value); }
+    public static double getPanelInsetSourceH() { return panelInsetSourceH.get(); }
+    public static void setPanelInsetSourceH(double value) { panelInsetSourceH.set(value); }
+    public static int getPanelInsetMagnification() { return panelInsetMagnification.get(); }
+    public static void setPanelInsetMagnification(int value) { panelInsetMagnification.set(value); }
+    public static String getPanelInsetPosition() { return panelInsetPosition.get(); }
+    public static void setPanelInsetPosition(String value) { panelInsetPosition.set(value != null ? value : "UPPER_RIGHT"); }
+    public static String getPanelInsetFrameColor() { return panelInsetFrameColor.get(); }
+    public static void setPanelInsetFrameColor(String value) { panelInsetFrameColor.set(value != null ? value : "#FFFF00"); }
+    public static int getPanelInsetFrameWidth() { return panelInsetFrameWidth.get(); }
+    public static void setPanelInsetFrameWidth(int value) { panelInsetFrameWidth.set(value); }
 
     // ==================== Recipe snapshot / restore ====================
 

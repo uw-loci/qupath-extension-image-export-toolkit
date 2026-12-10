@@ -417,10 +417,17 @@ public class RenderedImageExporter {
     /**
      * A panel cell: the rendered image, and what its legends would say.
      *
-     * @param image  the rendered image
-     * @param legend the legend content under the legend configuration; null if not asked for
+     * @param image      the rendered image
+     * @param legend     the legend content under the legend configuration; null if not asked for
+     * @param region     the image region rendered {x, y, w, h}, full-resolution pixels; null if not recorded
+     * @param downsample the downsample it was rendered at; NaN if not recorded
      */
-    public record CellRender(BufferedImage image, LegendContent legend) {}
+    public record CellRender(BufferedImage image, LegendContent legend, int[] region, double downsample) {
+        /** A cell with no region or downsample recorded. */
+        public CellRender(BufferedImage image, LegendContent legend) {
+            this(image, legend, null, Double.NaN);
+        }
+    }
 
     /**
      * As {@link #renderToImage}, and also the legend content the image would carry under
@@ -484,13 +491,14 @@ public class RenderedImageExporter {
                 objectsDrawn = config.getOverlayOpacity() > 0;
             }
             LegendContent legend = null;
+            int[] r = region != null ? region
+                    : new int[]{0, 0, baseServer.getWidth(), baseServer.getHeight()};
+            double downsample = resolveEffectiveDownsample(config, baseServer);
             if (legendConfig != null) {
-                int[] r = region != null ? region
-                        : new int[]{0, 0, baseServer.getWidth(), baseServer.getHeight()};
                 legend = legendContent(imageData, mapLayer, legendConfig, r[0], r[1], r[2], r[3],
-                        resolveEffectiveDownsample(config, baseServer), objectsDrawn);
+                        downsample, objectsDrawn);
             }
-            return new CellRender(image, legend);
+            return new CellRender(image, legend, r, downsample);
         } catch (IOException | IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
@@ -589,7 +597,7 @@ public class RenderedImageExporter {
                     regionX, regionY, regionW, regionH,
                     config.overlays().includeAnnotations(), config.overlays().includeDetections(),
                     config.overlays().fillAnnotations(), config.overlays().showNames(),
-                    AnnotationTextRenderer.drawnAsText(config.annotationText()));
+                    notDrawnAsShape(config));
         }
 
         // Info label (resolve template if not pre-resolved)
@@ -648,7 +656,7 @@ public class RenderedImageExporter {
                         config.overlays().includeAnnotations(),
                         config.overlays().includeDetections(),
                         config.overlays().fillAnnotations(),
-                        AnnotationTextRenderer.drawnAsText(config.annotationText()))
+                        notDrawnAsShape(config))
                 : List.of();
         LegendContent.MapScale map = null;
         if (mapLayer != null && config.colorScaleBar().show()) {
@@ -829,7 +837,7 @@ public class RenderedImageExporter {
                         false, true,  // annotations stay vector; rasterize ONLY detections
                         config.overlays().fillAnnotations(),
                         config.overlays().showNames(),
-                        AnnotationTextRenderer.drawnAsText(config.annotationText()));
+                        notDrawnAsShape(config));
             } finally {
                 rasterG2d.dispose();
             }
@@ -938,7 +946,7 @@ public class RenderedImageExporter {
             var hierarchy = imageData.getHierarchy();
             var region = ImageRegion.createInstance(regionX, regionY, regionW, regionH, 0, 0);
             var allObjects = hierarchy.getObjectsForRegion(null, region, null);
-            var drawnAsText = AnnotationTextRenderer.drawnAsText(config.annotationText());
+            var drawnAsText = notDrawnAsShape(config);
 
             // Filter by annotation/detection inclusion settings. Detections are
             // dropped from the vector pass when the caller has chosen to rasterize
@@ -1158,6 +1166,22 @@ public class RenderedImageExporter {
         } catch (Exception e) {
             logger.warn("Failed to paint objects in region: {}", e.getMessage());
         }
+    }
+
+    /**
+     * Annotations not drawn as shapes or listed in the object legend: those drawn as text,
+     * and the hidden classes.
+     *
+     * @return a predicate matching them; matches nothing by default
+     */
+    static Predicate<PathObject> notDrawnAsShape(RenderedExportConfig config) {
+        var text = AnnotationTextRenderer.drawnAsText(config.annotationText());
+        var hidden = config.getHiddenAnnotationClasses();
+        if (hidden.isEmpty()) {
+            return text;
+        }
+        var hiddenClass = ClassNames.predicate(hidden);
+        return o -> text.test(o) || (o.isAnnotation() && hiddenClass.test(o));
     }
 
     /**
@@ -1482,7 +1506,7 @@ public class RenderedImageExporter {
             paintObjects(g2d, imageData, downsample, outputWidth, outputHeight,
                     config.overlays().includeAnnotations(), config.overlays().includeDetections(),
                     config.overlays().fillAnnotations(), config.overlays().showNames(),
-                    AnnotationTextRenderer.drawnAsText(config.annotationText()));
+                    notDrawnAsShape(config));
         }
 
         String infoText = config.infoLabel().show()
@@ -1546,7 +1570,7 @@ public class RenderedImageExporter {
             paintObjects(g2d, imageData, downsample, outputWidth, outputHeight,
                     config.overlays().includeAnnotations(), config.overlays().includeDetections(),
                     config.overlays().fillAnnotations(), config.overlays().showNames(),
-                    AnnotationTextRenderer.drawnAsText(config.annotationText()));
+                    notDrawnAsShape(config));
         }
 
         String infoText = config.infoLabel().show()
@@ -1865,7 +1889,7 @@ public class RenderedImageExporter {
             paintObjects(g2d, imageData, downsample, outputWidth, outputHeight,
                     config.overlays().includeAnnotations(), config.overlays().includeDetections(),
                     config.overlays().fillAnnotations(), config.overlays().showNames(),
-                    AnnotationTextRenderer.drawnAsText(config.annotationText()));
+                    notDrawnAsShape(config));
         }
 
         String infoText = config.infoLabel().show()

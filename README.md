@@ -693,6 +693,15 @@ QuIET's panel/montage layout follows conventions established by figure-assembly 
 
 A scale bar set in a Rendered recipe is drawn on each image *before* fitting, so it is resized with the image and Fill can crop it. When a montage scale bar is chosen, the recipe's own bar is turned off automatically.
 
+**An inset in every cell** -- The **Inset (zoom)** section on Step 3 adds one magnified inset to each cell of a figure made with a Rendered recipe (off by default). The inset is cut from the cell as rendered, so it shows the overlays and text the cell has, and is magnified by a whole number (2 to 16) with nearest-neighbor pixels. A frame in the **Frame color** goes on the source region and around the inset; no connecting lines are drawn.
+
+| Source region | What each cell's inset shows |
+|---------------|------------------------------|
+| **Annotation of a class, in each image** (default) | The bounding box of an annotation of the chosen class in that image: draw a rectangle where the zoom should come from, in every image you want an inset on, and give it a class kept for this (for example *Inset*). With several, the top-most (then left-most) is used. Annotations of that class are not drawn as objects or listed in the legend, because the frame marks them. An image without one gets no inset. |
+| **Same part of every cell** | One region given as x, y, width and height, as fractions (0 to 1) of each cell image. |
+
+The inset goes in the chosen **Corner**, unless that corner holds the montage scale bar, the panel letter, or the recipe's scale bar, info label, panel label, legend or color scale bar, or the inset would cover its own source region there; then the next free corner is used, in the order upper right, upper left, lower right, lower left. An inset is kept within half the cell: the magnification is lowered where it would be larger, and a source region too large even for 2x gets no inset. `panel_figure_info.txt` records the settings, the corners kept clear, and for each image the source region in image pixels, the magnification and the corner used, or why it has no inset. The settings are also listed in the panel's generated script. The Layout preview does not show insets, and with **Fill (crop)** an inset near a cropped edge can be cut off.
+
 **Legends** -- With a Rendered recipe, **Legend** decides where its channel/stain legend, object class legend and color scale bar go:
 
 - **Once, right of the panel** (default) and **Once, below the panel** draw one legend in a band beside the grid, at the caption font size, in the color that contrasts with the background. The cells are drawn without legends.
@@ -737,6 +746,11 @@ All panel settings persist across QuPath sessions, like every other QuIET settin
 | `quiet.panel.label.fontSize` | Label font size in pixels (0 = auto-scale from cell size) |
 | `quiet.panel.label.bold` | Whether the label is drawn in bold |
 | `quiet.panel.label.color` | Label text color |
+| `quiet.panel.inset.show` | Whether each cell gets an inset |
+| `quiet.panel.inset.source` / `sourceClass` | `ANNOTATION` (an annotation of the class `sourceClass` in each image) or `FRACTIONS` |
+| `quiet.panel.inset.sourceX` / `sourceY` / `sourceW` / `sourceH` | Source region as fractions of the cell image, for `FRACTIONS` |
+| `quiet.panel.inset.magnification` / `position` | Whole-number magnification (2 to 16) and the corner tried first |
+| `quiet.panel.inset.frameColor` / `frameWidth` | Frame color, and width in pixels (0 = auto) |
 | `quiet.panel.format` | Output format for the composed figure |
 | `quiet.panel.recipeCategory` | Last-used single-image recipe category |
 
@@ -969,6 +983,9 @@ src/main/java/qupath/ext/quiet/
     PanelLabelRenderer.java        # Panel letter label renderer (A, B, C...)
     InfoLabelRenderer.java         # Per-image metadata text stamp renderer
     InsetRenderer.java             # Magnified-inset / detail-panel renderer (Java2D utility)
+    PanelInset.java                # Panel / Montage inset settings (source, magnification, corner, frame)
+    PanelInsetRenderer.java        # Per-cell inset: source region, corner kept clear, record lines
+    AnnotationTextRenderer.java    # Annotations of one class drawn as their name only
     TextRenderUtils.java           # Shared text rendering (outlined text, font sizing)
     ExportMetadataWriter.java      # Metadata sidecar file writer
     GlobalDisplayRangeScanner.java # Global min/max display range computation

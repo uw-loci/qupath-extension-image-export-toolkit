@@ -333,6 +333,7 @@ public class RenderedExportConfig {
     private final SplitStainsConfig splitStains;
     private final InsetConfig inset;
     private final AnnotationTextConfig annotationText;
+    private final List<String> hiddenAnnotationClasses;
 
     // -----------------------------------------------------------------------
     //  Constructor (from Builder)
@@ -422,6 +423,7 @@ public class RenderedExportConfig {
         this.annotationText = new AnnotationTextConfig(
                 builder.annotationTextClass != null ? builder.annotationTextClass.trim() : "",
                 Math.max(0, builder.annotationTextFontSize));
+        this.hiddenAnnotationClasses = List.copyOf(builder.hiddenAnnotationClasses);
     }
 
     // -----------------------------------------------------------------------
@@ -597,6 +599,11 @@ public class RenderedExportConfig {
         return inset;
     }
 
+    /** Classes whose annotations are not drawn as objects: a panel's inset source class. */
+    public List<String> getHiddenAnnotationClasses() {
+        return hiddenAnnotationClasses;
+    }
+
     /** Annotations drawn as their name only; {@link AnnotationTextConfig#OFF} by default. */
     public AnnotationTextConfig annotationText() {
         return annotationText;
@@ -748,7 +755,8 @@ public class RenderedExportConfig {
                     .splitChannel(config.splitChannel())
                     .splitStains(config.splitStains())
                     .inset(config.inset())
-                    .annotationText(config.annotationText());
+                    .annotationText(config.annotationText())
+                    .hiddenAnnotationClasses(config.getHiddenAnnotationClasses());
         }
 
         // -- Core fields --
@@ -840,6 +848,7 @@ public class RenderedExportConfig {
         // -- Annotation text fields --
         private String annotationTextClass = "";
         private int annotationTextFontSize = 0;
+        private List<String> hiddenAnnotationClasses = List.of();
 
         // =============================================================
         //  Core field setters
@@ -1328,6 +1337,12 @@ public class RenderedExportConfig {
         /** Font size of annotation text in pixels; 0 for auto. */
         public Builder annotationTextFontSize(int size) {
             this.annotationTextFontSize = size;
+            return this;
+        }
+
+        /** Classes whose annotations are not drawn as objects or listed in the legend. */
+        public Builder hiddenAnnotationClasses(List<String> classes) {
+            this.hiddenAnnotationClasses = classes != null ? List.copyOf(classes) : List.of();
             return this;
         }
 
