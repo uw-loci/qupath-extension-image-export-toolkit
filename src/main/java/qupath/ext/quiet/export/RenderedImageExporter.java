@@ -2047,7 +2047,7 @@ public class RenderedImageExporter {
                     drawChannelColorLegend(g2d, result, channelColor, legendName, config);
                 }
                 maybeDrawScaleBar(g2d, imageData, config,
-                        result.getWidth(), result.getHeight(), config.getDownsample(),
+                        result.getWidth(), result.getHeight(), downsample,
                         TextRenderUtils.Backdrop.of(result));
                 g2d.dispose();
 
@@ -2148,7 +2148,7 @@ public class RenderedImageExporter {
                         drawChannelColorLegend(g2d, result, packedColor, stain.getName(), config);
                     }
                     maybeDrawScaleBar(g2d, imageData, config,
-                            result.getWidth(), result.getHeight(), config.getDownsample(),
+                            result.getWidth(), result.getHeight(), downsample,
                             TextRenderUtils.Backdrop.of(result));
                 } finally {
                     g2d.dispose();
