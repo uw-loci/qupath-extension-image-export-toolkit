@@ -424,8 +424,7 @@ final class ExportRecorder {
             for (int ch = 0; ch < selected.size() && ch < rows.size(); ch++) {
                 String file = config.buildSplitChannelFilename(entryName, ch, selected.get(ch).getName());
                 addIfWritten(entries, dir, file, sinceMillis, source, whole, ds, outPx, mode,
-                        scaling, scaleBarMicrons(config, px, wholeOut[0], wholeOut[1],
-                                config.getDownsample()),
+                        scaling, scaleBarMicrons(config, px, wholeOut[0], wholeOut[1], ds),
                         List.of(rows.get(ch)), List.of());
             }
             return entries;
@@ -447,7 +446,7 @@ final class ExportRecorder {
                 addIfWritten(entries, dir, config.buildSplitStainFilename(entryName, i, stain.getName()),
                         sinceMillis, source, whole, ds, outPx, mode,
                         "stain image drawn as read (no display range)",
-                        scaleBarMicrons(config, px, wholeOut[0], wholeOut[1], config.getDownsample()),
+                        scaleBarMicrons(config, px, wholeOut[0], wholeOut[1], ds),
                         List.of(row), List.of());
             }
             return entries;
