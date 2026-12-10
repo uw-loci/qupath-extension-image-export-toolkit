@@ -1587,7 +1587,7 @@ public class RenderedImageExporter {
         }
     }
 
-    static ImageDisplay resolveImageDisplay(ImageData<BufferedImage> imageData,
+    public static ImageDisplay resolveImageDisplay(ImageData<BufferedImage> imageData,
                                              RenderedExportConfig config) {
         var mode = config.getDisplaySettingsMode();
         if (mode == RenderedExportConfig.DisplaySettingsMode.RAW) {

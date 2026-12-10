@@ -22,6 +22,8 @@ import javafx.scene.text.TextAlignment;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import qupath.ext.quiet.advice.AdviceItem;
+import qupath.ext.quiet.advice.PublicationAdviceChecker;
 import qupath.ext.quiet.export.CellFitMode;
 import qupath.ext.quiet.export.ObjectCropConfig;
 import qupath.ext.quiet.export.PanelCellGeometry;
@@ -89,6 +91,11 @@ public class PanelLayoutPreview extends Pane {
 
     /** Called with the largest rendered cell size once image sizes are known. */
     private java.util.function.BiConsumer<Integer, Integer> sizeListener = (w, h) -> { };
+
+    /** Called with the scale advice for the placed cells whenever it changes. */
+    private java.util.function.Consumer<List<AdviceItem>> adviceListener = items -> { };
+    private List<AdviceItem> lastAdvice = List.of();
+    private PanelExportConfig panelConfig;
 
     private boolean fixedCellSize;
     private int fixedCellWidth;
@@ -176,6 +183,15 @@ public class PanelLayoutPreview extends Pane {
     }
 
     /**
+     * Register a callback given the scale advice for the placed cells whenever it changes.
+     *
+     * @param listener the callback (never null)
+     */
+    public void setAdviceListener(java.util.function.Consumer<List<AdviceItem>> listener) {
+        this.adviceListener = listener != null ? listener : items -> { };
+    }
+
+    /**
      * Register a callback invoked on the FX thread after the user reorders
      * cells, so the owning pane can re-run dependent updates.
      *
@@ -229,6 +245,7 @@ public class PanelLayoutPreview extends Pane {
      */
     public void updateLayout(PanelExportConfig config, int estCellWidth,
                              int estCellHeight, int maxCaptionLines) {
+        this.panelConfig = config;
         this.rows = Math.max(1, config.getRows());
         this.cols = Math.max(1, config.getCols());
         this.gutterX = Math.max(0, config.getGutterX());
@@ -552,6 +569,37 @@ public class PanelLayoutPreview extends Pane {
     /** Recompute sizing then repaint. */
     private void redraw() {
         updateDisplaySize();
+        publishAdvice();
+    }
+
+    /**
+     * Tell the advice listener about scale problems among the placed cells, once every
+     * image's size is known and only when the advice changed.
+     */
+    private void publishAdvice() {
+        if (panelConfig == null || entries.isEmpty()) {
+            publishAdvice(List.of());
+            return;
+        }
+        int filled = Math.min(entries.size(), rows * cols);
+        var cells = new ArrayList<PublicationAdviceChecker.PanelCell>();
+        for (int i = 0; i < filled; i++) {
+            double[] cell = renderedCell(i);
+            if (cell == null) {
+                return; // still loading
+            }
+            cells.add(new PublicationAdviceChecker.PanelCell(
+                    entries.get(i).getImageName(), cell[0], cell[1], cell[2]));
+        }
+        int[] cs = cellSize();
+        publishAdvice(PublicationAdviceChecker.checkPanel(panelConfig, cs[0], cs[1], cells));
+    }
+
+    private void publishAdvice(List<AdviceItem> items) {
+        if (!items.equals(lastAdvice)) {
+            lastAdvice = items;
+            adviceListener.accept(items);
+        }
     }
 
     /**
@@ -875,6 +923,7 @@ public class PanelLayoutPreview extends Pane {
                 dragSourceIndex = -1;
                 dragHoverIndex = -1;
                 redrawCanvas();
+                publishAdvice();
                 reorderListener.run();
             } else {
                 dragSourceIndex = -1;

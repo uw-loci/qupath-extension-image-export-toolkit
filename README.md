@@ -180,6 +180,12 @@ your specific export configuration against key QUAREP-LiMi recommendations:
 - Red-green channel combinations that are not colorblind-accessible
 - Multi-channel images without individual grayscale channel panels
 - Missing pixel calibration for spatial reference
+- Several visible channels drawn in the same color, so they cannot be told apart
+- A visible channel that looks empty (judged on a reduced-size read of the image, not every pixel)
+- A rendered batch whose images have different pixel sizes, so one downsample gives outputs at different microns per pixel (not shown when a target DPI is set)
+- A pixel size that was edited in QuPath and differs from the one stored in the image file (check that it is the microscope's real pixel size)
+
+In Panel / Montage, the Scale section also warns, under its controls, when cells are drawn at different microns per figure pixel (more than 5 % from the median; the cells are named, with the reason: "Same scale in every cell" is off, or an image has no pixel size) and when a fixed scale bar length is under 5 % of the image width, with the length that would be about 15 %.
 
 Each advice item identifies the specific config section to fix (e.g., "-> Scale Bar
 section"). When you navigate back to Step 2, those sections are highlighted with

@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import java.util.TreeSet;
 
+import javafx.application.Platform;
 import javafx.collections.FXCollections;
 import javafx.collections.ObservableList;
 import javafx.collections.transformation.FilteredList;
@@ -44,9 +45,11 @@ import org.slf4j.LoggerFactory;
 import qupath.ext.quiet.advice.AdviceItem;
 import qupath.ext.quiet.advice.AdviceSeverity;
 import qupath.ext.quiet.advice.ImageContext;
+import qupath.ext.quiet.advice.ImageContextReader;
 import qupath.ext.quiet.advice.PublicationAdviceChecker;
 import qupath.ext.quiet.export.ExportCategory;
 import qupath.ext.quiet.export.ImageNames;
+import qupath.ext.quiet.export.RenderedExportConfig;
 import qupath.ext.quiet.preferences.QuietPreferences;
 import qupath.lib.common.ColorTools;
 import qupath.lib.gui.QuPathGUI;
@@ -81,6 +84,8 @@ public class ImageSelectionPane extends VBox {
     /** The category and config the advice was last computed for, so a selection change can redo it. */
     private ExportCategory adviceCategory;
     private Object adviceConfig;
+    private int adviceGeneration;
+    private boolean adviceScanning;
     private final javafx.animation.PauseTransition adviceRefresh =
             new javafx.animation.PauseTransition(javafx.util.Duration.millis(400));
 
@@ -636,10 +641,56 @@ public class ImageSelectionPane extends VBox {
     public void updateAdvice(ExportCategory category, Object config) {
         adviceCategory = category;
         adviceConfig = config;
-        List<ImageContext> imageContexts = buildImageContexts();
+        int generation = ++adviceGeneration;
+        var contextEntries = new ArrayList<ProjectImageEntry<BufferedImage>>();
+        List<ImageContext> imageContexts = buildImageContexts(contextEntries);
         List<AdviceItem> items = PublicationAdviceChecker.check(category, config, imageContexts);
         advicePane.update(items);
+        adviceScanning = false;
+        if (category == ExportCategory.RENDERED && config instanceof RenderedExportConfig rc
+                && !imageContexts.isEmpty()) {
+            adviceScanning = true;
+            analyzeDisplayAsync(generation, category, rc, imageContexts, contextEntries);
+        }
         updateAdviceButtonStyle();
+    }
+
+    /**
+     * Work out which channels will be drawn and which look empty on a reduced-size read,
+     * off the FX thread, then refresh the advice.
+     */
+    private void analyzeDisplayAsync(int generation, ExportCategory category,
+                                     RenderedExportConfig config,
+                                     List<ImageContext> contexts,
+                                     List<ProjectImageEntry<BufferedImage>> entries) {
+        Thread worker = new Thread(() -> {
+            var enriched = new ArrayList<ImageContext>();
+            for (int i = 0; i < contexts.size(); i++) {
+                ImageContext context = contexts.get(i);
+                try {
+                    var imageData = entries.get(i).readImageData();
+                    try {
+                        context = ImageContextReader.withDisplayAnalysis(context, imageData, config);
+                    } finally {
+                        imageData.getServer().close();
+                    }
+                } catch (Exception e) {
+                    logger.debug("Failed to analyze channels for advice from {}: {}",
+                            entries.get(i).getImageName(), e.getMessage());
+                }
+                enriched.add(context);
+            }
+            Platform.runLater(() -> {
+                if (generation != adviceGeneration) {
+                    return; // a newer update owns the pane
+                }
+                advicePane.update(PublicationAdviceChecker.check(category, config, enriched));
+                adviceScanning = false;
+                updateAdviceButtonStyle();
+            });
+        }, "quiet-advice-channels");
+        worker.setDaemon(true);
+        worker.start();
     }
 
     /** Get the current advice items for use by other wizard steps. */
@@ -653,6 +704,14 @@ public class ImageSelectionPane extends VBox {
     }
 
     private void updateAdviceButtonStyle() {
+        updateAdviceButtonStyleForItems();
+        if (adviceScanning) {
+            adviceButton.setText(adviceButton.getText()
+                    + " " + resources.getString("advice.button.checking"));
+        }
+    }
+
+    private void updateAdviceButtonStyleForItems() {
         var items = advicePane.getItems();
         boolean hasErrors = items.stream()
                 .anyMatch(i -> i.severity() == AdviceSeverity.ERROR);
@@ -677,7 +736,8 @@ public class ImageSelectionPane extends VBox {
      * Build ImageContext metadata from the first N selected images.
      * Only reads server metadata (no pixel data).
      */
-    private List<ImageContext> buildImageContexts() {
+    private List<ImageContext> buildImageContexts(
+            List<ProjectImageEntry<BufferedImage>> contextEntries) {
         var entries = getSelectedEntries();
         int limit = Math.min(entries.size(), ADVICE_IMAGE_SCAN_LIMIT);
         var contexts = new ArrayList<ImageContext>();
@@ -686,28 +746,12 @@ public class ImageSelectionPane extends VBox {
             var entry = entries.get(i);
             try {
                 var imageData = entry.readImageData();
-                var server = imageData.getServer();
-                var metadata = server.getMetadata();
-
-                boolean hasCalibration = metadata.getPixelCalibration().hasPixelSizeMicrons();
-                String imageType = imageData.getImageType() != null
-                        ? imageData.getImageType().name() : null;
-
-                var channelNames = new ArrayList<String>();
-                var channelColors = new ArrayList<Integer>();
-                for (var ch : metadata.getChannels()) {
-                    channelNames.add(ch.getName());
-                    channelColors.add(ch.getColor());
+                try {
+                    contexts.add(ImageContextReader.read(entry.getImageName(), imageData));
+                    contextEntries.add(entry);
+                } finally {
+                    imageData.getServer().close();
                 }
-
-                contexts.add(new ImageContext(
-                        hasCalibration,
-                        imageType,
-                        channelNames,
-                        channelColors,
-                        metadata.getSizeC()));
-
-                server.close();
             } catch (Exception e) {
                 logger.debug("Failed to read metadata for advice from {}: {}",
                         entry.getImageName(), e.getMessage());

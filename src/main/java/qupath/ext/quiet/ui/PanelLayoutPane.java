@@ -41,6 +41,7 @@ import javafx.util.StringConverter;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import qupath.ext.quiet.advice.AdviceItem;
 import qupath.ext.quiet.export.CellFitMode;
 import qupath.ext.quiet.export.ExportCategory;
 import qupath.ext.quiet.export.OutputFormat;
@@ -113,6 +114,7 @@ public class PanelLayoutPane extends VBox {
     private Spinner<Integer> scaleBarFontSizeSpinner;
     private CheckBox scaleBarBoldCheck;
     private Label scaleNoticeLabel;
+    private Label scaleAdviceLabel;
 
     private ComboBox<OutputFormat> formatCombo;
     private TextField outputDirField;
@@ -382,7 +384,12 @@ public class PanelLayoutPane extends VBox {
         var note = new Label(resources.getString("panel.step4.scaleNote"));
         note.setWrapText(true);
         note.setStyle("-fx-text-fill: " + ThemeColors.MUTED + ";");
-        var content = new VBox(8, note, grid, scaleNoticeLabel);
+        scaleAdviceLabel = new Label();
+        scaleAdviceLabel.setWrapText(true);
+        scaleAdviceLabel.setStyle("-fx-text-fill: " + ThemeColors.WARNING + ";");
+        scaleAdviceLabel.setVisible(false);
+        scaleAdviceLabel.setManaged(false);
+        var content = new VBox(8, note, grid, scaleNoticeLabel, scaleAdviceLabel);
         content.setPadding(new Insets(5));
         return new VBox(6, SectionBuilder.createSection(
                 resources.getString("panel.step4.scaleSection"), true, content));
@@ -410,6 +417,24 @@ public class PanelLayoutPane extends VBox {
         scaleNoticeLabel.setText(text);
         scaleNoticeLabel.setVisible(!text.isEmpty());
         scaleNoticeLabel.setManaged(!text.isEmpty());
+    }
+
+    /** Show scale advice for the placed cells under the scale options. */
+    private void showScaleAdvice(List<AdviceItem> items) {
+        if (scaleAdviceLabel == null) {
+            return;
+        }
+        var text = new StringBuilder();
+        for (var item : items) {
+            if (text.length() > 0) {
+                text.append("\n\n");
+            }
+            text.append(item.title()).append(": ").append(item.description())
+                    .append(' ').append(item.suggestedAction());
+        }
+        scaleAdviceLabel.setText(text.toString());
+        scaleAdviceLabel.setVisible(text.length() > 0);
+        scaleAdviceLabel.setManaged(text.length() > 0);
     }
 
     private static StringConverter<ScaleBarRenderer.Position> positionConverter() {
@@ -443,6 +468,7 @@ public class PanelLayoutPane extends VBox {
     private VBox buildPreviewSection() {
         layoutPreview = new PanelLayoutPreview();
         layoutPreview.setReorderListener(this::updateSizeFeedback);
+        layoutPreview.setAdviceListener(this::showScaleAdvice);
         // The preview reads every image's size; use it over the partial scan estimate
         layoutPreview.setSizeListener((w, h) -> {
             if (w != estimatedCellWidth || h != estimatedCellHeight) {
