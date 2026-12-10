@@ -1110,6 +1110,7 @@ public class ExportWizard {
                 project == null ? null
                         : project.getImageList().stream().map(e -> e.getImageName()).toList());
         currentTask.setHashSources(imageSelectionPane.isHashSourceFiles());
+        currentTask.setRepresentativeSelection(imageSelectionPane.getAppliedSuggestion());
         var progressBar = activeProgressBar();
         var statusLabel = activeStatusLabel();
 

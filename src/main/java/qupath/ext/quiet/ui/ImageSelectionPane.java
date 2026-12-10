@@ -50,6 +50,7 @@ import qupath.ext.quiet.advice.PublicationAdviceChecker;
 import qupath.ext.quiet.export.ExportCategory;
 import qupath.ext.quiet.export.ImageNames;
 import qupath.ext.quiet.export.RenderedExportConfig;
+import qupath.ext.quiet.export.RepresentativeRanking;
 import qupath.ext.quiet.preferences.QuietPreferences;
 import qupath.lib.common.ColorTools;
 import qupath.lib.gui.QuPathGUI;
@@ -119,6 +120,9 @@ public class ImageSelectionPane extends VBox {
     private javafx.scene.control.Button adviceButton;
     private ProgressBar progressBar;
     private Label statusLabel;
+    private Button suggestButton;
+    private RepresentativeImagesWindow representativeWindow;
+    private RepresentativeRanking.Applied appliedSuggestion;
 
     public ImageSelectionPane(QuPathGUI qupath, Stage ownerStage) {
         this.qupath = qupath;
@@ -221,8 +225,13 @@ public class ImageSelectionPane extends VBox {
 
         imageCountLabel = new Label();
 
+        suggestButton = new Button(resources.getString("step3.button.suggestRepresentative"));
+        suggestButton.setOnAction(e -> showRepresentativeWindow());
+        suggestButton.setTooltip(createTooltip("tooltip.step3.suggestRepresentative"));
+        updateSuggestVisibility();
+
         var selectionButtons = new HBox(5, selectAllButton, deselectAllButton,
-                selectVisibleButton, deselectVisibleButton, imageCountLabel);
+                selectVisibleButton, deselectVisibleButton, suggestButton, imageCountLabel);
         selectionButtons.setAlignment(Pos.CENTER_LEFT);
 
         var imagesHeader = new HBox(10, imagesLabel, selectionButtons);
@@ -698,9 +707,60 @@ public class ImageSelectionPane extends VBox {
         return advicePane.getItems();
     }
 
-    /** Close the advice dialog when the wizard closes. */
+    /** Close the advice dialog and the representative-images window when the wizard closes. */
     public void closeAdviceDialog() {
         advicePane.closeDialog();
+        if (representativeWindow != null) {
+            representativeWindow.close();
+        }
+    }
+
+    /** Open the representative-images window for the images shown in the list. */
+    private void showRepresentativeWindow() {
+        if (representativeWindow != null && representativeWindow.isShowing()) {
+            representativeWindow.toFront();
+            return;
+        }
+        if (filteredItems == null) {
+            return;
+        }
+        var shown = filteredItems.stream().map(ImageEntryItem::getEntry).toList();
+        representativeWindow = new RepresentativeImagesWindow(qupath, ownerStage, shown,
+                this::applySuggestion);
+        representativeWindow.show();
+    }
+
+    /**
+     * Tick the suggested images and remember the suggestion for the export record.
+     *
+     * @param applied the ranking and the IDs to tick
+     * @param replace true to untick every other image
+     */
+    private void applySuggestion(RepresentativeRanking.Applied applied, boolean replace) {
+        for (var item : masterItems) {
+            boolean suggested = applied.suggestedIds().contains(item.getEntry().getID());
+            if (suggested || replace) {
+                item.setSelected(suggested);
+            }
+        }
+        appliedSuggestion = applied;
+        updateImageCount();
+    }
+
+    /**
+     * The representative-image suggestion last applied in this wizard, for the export record.
+     *
+     * @return the applied suggestion, or null if none was applied
+     */
+    public RepresentativeRanking.Applied getAppliedSuggestion() {
+        return appliedSuggestion;
+    }
+
+    private void updateSuggestVisibility() {
+        if (suggestButton != null) {
+            suggestButton.setVisible(!simpleMode);
+            suggestButton.setManaged(!simpleMode);
+        }
     }
 
     private void updateAdviceButtonStyle() {
@@ -958,6 +1018,7 @@ public class ImageSelectionPane extends VBox {
     public void setSimpleMode(boolean simple) {
         simpleMode = simple;
         updateHashVisibility();
+        updateSuggestVisibility();
         if (panelMode) {
             // Panel mode hides these controls outright; do not let the
             // advanced-mode toggle resurrect them.

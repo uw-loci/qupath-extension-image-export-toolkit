@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -58,6 +59,8 @@ public class BatchExportTask extends Task<ExportResult> {
     private final double viewerGamma;
     private final long startMillis = System.currentTimeMillis();
     private final List<ExportManifest.Entry> manifestEntries = new ArrayList<>();
+    private RepresentativeRanking.Applied representativeSelection;
+    private final Set<String> exportedIds = new LinkedHashSet<>();
 
     /** Effective config after optional GLOBAL_MATCHED pre-scan. */
     private RenderedExportConfig effectiveConfig;
@@ -222,6 +225,17 @@ public class BatchExportTask extends Task<ExportResult> {
         this.projectImageNames = projectImageNames == null ? null : List.copyOf(projectImageNames);
     }
 
+    /**
+     * Record a representative-image suggestion applied before this export: the task writes
+     * {@value RepresentativeRanking#FILE_NAME} beside the info file and states in the methods
+     * text how the images were chosen. Must be set before the task starts.
+     *
+     * @param applied the applied suggestion; null if none was applied
+     */
+    public void setRepresentativeSelection(RepresentativeRanking.Applied applied) {
+        this.representativeSelection = applied;
+    }
+
     @Override
     protected ExportResult call() throws Exception {
         // Panel / Montage mode: render every image through a recipe, compose
@@ -335,6 +349,7 @@ public class BatchExportTask extends Task<ExportResult> {
                     }
                 }
                 succeeded++;
+                exportedIds.add(entry.getID());
 
                 if (category == ExportCategory.RENDERED) {
                     updateMessage(String.format("Recording %d of %d: %s", i + 1, total, entryName));
@@ -377,6 +392,7 @@ public class BatchExportTask extends Task<ExportResult> {
         // Write metadata sidecar file
         if (succeeded > 0) {
             writeMetadataSidecar(channelGroups, firstCalibration);
+            writeSelectionRecord(outputDirectory);
         }
 
         updateProgress(total, total);
@@ -408,16 +424,20 @@ public class BatchExportTask extends Task<ExportResult> {
             // Write the provenance sidecar next to the composed figure so the
             // figure can be traced back to its inputs and recipe.
             manifestEntries.addAll(result.getManifestEntries());
+            for (int index : result.getPlacedEntryIndices()) {
+                exportedIds.add(entries.get(index).getID());
+            }
             File figureDir = result.getOutputFile() == null ? null
                     : result.getOutputFile().getParentFile();
             writeManifest(figureDir);
+            writeSelectionRecord(figureDir);
             ExportMetadataWriter.writePanelInfo(panelConfig, entries,
                     result.getOutputFile(), result.getFigureWidth(),
                     result.getFigureHeight(), result.getComposedCells(),
                     result.getSkipped(), result.getRecordLines(),
                     methodsLines(() -> MethodsText.forPanel(panelConfig,
                             result.getManifestEntries(), methodsContext(),
-                            result.getCommonScale())));
+                            result.getCommonScale(), selectionSentence())));
             // Record the panel export as a workflow step on every source image.
             if (workflowScript != null && !entries.isEmpty()) {
                 addPanelWorkflowStep();
@@ -605,7 +625,7 @@ public class BatchExportTask extends Task<ExportResult> {
                             channelsConsistent,
                             ExportMetadataWriter.scalingLines(config, viewerGamma, manifest),
                             methodsLines(() -> MethodsText.forRendered(config,
-                                    manifestEntries, methodsContext())));
+                                    manifestEntries, methodsContext(), selectionSentence())));
                 }
                 case RAW -> ExportMetadataWriter.writeExportInfo(
                         List.copyOf(channelGroups.values()),
@@ -628,6 +648,31 @@ public class BatchExportTask extends Task<ExportResult> {
             }
         } catch (Exception e) {
             logger.warn("Failed to write metadata sidecar file: {}", e.getMessage());
+        }
+    }
+
+    /** How the images were chosen, for the methods text; null when no suggestion was applied. */
+    private String selectionSentence() {
+        if (representativeSelection == null) {
+            return null;
+        }
+        var handed = new LinkedHashSet<String>();
+        for (var entry : entries) {
+            handed.add(entry.getID());
+        }
+        return MethodsText.selectionSentence(representativeSelection, handed, exportedIds);
+    }
+
+    /** Write selection.csv in {@code dir} when a suggestion was applied; failures are logged. */
+    private void writeSelectionRecord(File dir) {
+        if (representativeSelection == null || dir == null) {
+            return;
+        }
+        try {
+            File file = RepresentativeRanking.writeRecord(dir, representativeSelection, exportedIds);
+            logger.info("Wrote representative-image record: {}", file.getAbsolutePath());
+        } catch (Exception e) {
+            logger.warn("Failed to write {}: {}", RepresentativeRanking.FILE_NAME, e.getMessage());
         }
     }
 

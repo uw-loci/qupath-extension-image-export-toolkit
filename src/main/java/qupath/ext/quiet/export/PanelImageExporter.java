@@ -74,18 +74,20 @@ public final class PanelImageExporter {
         private final List<String> recordLines;
         private final List<ExportManifest.Entry> manifestEntries;
         private final double commonScale;
+        private final List<Integer> placedEntryIndices;
 
         PanelResult(File outputFile, int composedCells, int skipped,
                     List<String> errors, int figureWidth, int figureHeight,
                     List<String> recordLines) {
             this(outputFile, composedCells, skipped, errors, figureWidth, figureHeight,
-                    recordLines, List.of(), Double.NaN);
+                    recordLines, List.of(), Double.NaN, List.of());
         }
 
         PanelResult(File outputFile, int composedCells, int skipped,
                     List<String> errors, int figureWidth, int figureHeight,
                     List<String> recordLines, List<ExportManifest.Entry> manifestEntries,
-                    double commonScale) {
+                    double commonScale, List<Integer> placedEntryIndices) {
+            this.placedEntryIndices = List.copyOf(placedEntryIndices);
             this.manifestEntries = List.copyOf(manifestEntries);
             this.commonScale = commonScale;
             this.recordLines = List.copyOf(recordLines);
@@ -124,6 +126,11 @@ public final class PanelImageExporter {
         /** One manifest entry per composed cell, in placement order. */
         public List<ExportManifest.Entry> getManifestEntries() {
             return manifestEntries;
+        }
+
+        /** Indices into the export's entry list of the images placed in the figure. */
+        public List<Integer> getPlacedEntryIndices() {
+            return placedEntryIndices;
         }
 
         /** Microns per figure pixel shared by every cell; NaN if cells do not share one. */
@@ -178,6 +185,7 @@ public final class PanelImageExporter {
                                           CancelCheck cancel) throws IOException {
         int total = entries.size();
         List<RenderedCell> rendered = new ArrayList<>();
+        List<Integer> renderedIndices = new ArrayList<>();
         List<String> errors = new ArrayList<>();
         int skipped = 0;
         PanelExportConfig renderConfig = config;
@@ -277,6 +285,7 @@ public final class PanelImageExporter {
                 Map<String, String> metadata = readMetadata(entry, imageData);
                 rendered.add(new RenderedCell(name, cell.image(), metadata,
                         micronsPerPixel(imageData, config.getRecipeConfig()), cell.legend()));
+                renderedIndices.add(i);
                 try {
                     cellEntries.add(ExportRecorder.panelCellEntry(imageData,
                             cellConfig.getRecipeConfig(), figureName, name, rendered.size(),
@@ -413,7 +422,7 @@ public final class PanelImageExporter {
         recordLines.addAll(ExportMetadataWriter.panelLegendLines(config, legendLines));
         return new PanelResult(outputFile, composedCellCount, skipped, errors,
                 figure.getWidth(), figure.getHeight(), recordLines, manifestEntries,
-                common > 0 ? common : Double.NaN);
+                common > 0 ? common : Double.NaN, renderedIndices.subList(0, placed));
     }
 
     /**

@@ -766,6 +766,44 @@ All panel settings persist across QuPath sessions, like every other QuIET settin
 </details>
 
 <details>
+<summary><h3>Suggest Representative Images</h3></summary>
+
+Picking "a typical image" for each condition by eye is easy to bias. **Suggest representative images...** ranks the images in each group by how close their measurements are to the group's average, so you can start from the most typical ones. It is a descriptive ranking to help choose example images, not a statistical test, and which images you show remains your choice.
+
+**Where.** On the image-selection step (Step 1 of Panel / Montage, the last step of Image Export), beside **Select All** / **Deselect All**, in **Advanced** mode. It opens a separate window, *QuIET - Representative Images*, and leaves the wizard usable.
+
+**What you choose.**
+- **Group by metadata**: a project metadata key (for example `Treatment`); each value is a group. Images without a value for that key form a group named `(no value)`.
+- **Values from**: Detections or Annotations.
+- **Measurements**: one or more of that object type's measurements.
+
+**What it reads.** The images shown in the wizard's list (so the name, type and metadata filters narrow it). For each image it reads the saved objects from the project, without opening pixels, and keeps only the sums. On a large project this takes a while; a progress bar and **Cancel** are shown, and a canceled read ranks nothing. Values come from each image's *saved* data: changes not yet saved in an image open in a viewer are not included, and the window names any image that is open.
+
+**How it ranks.** An image's value for a measurement is the mean over its objects of the chosen type that have a value for it (`selection.csv` gives how many did). Within each group:
+- with **one measurement**, the distance is the absolute difference between the image's mean and the group mean (the mean of the image means);
+- with **several**, each measurement is first z-scored across all the images being ranked (sample standard deviation), and the distance is the Euclidean distance between the image and its group mean in those units, so a measurement with large numbers does not swamp the others.
+
+Rank 1 is the closest image. Equal distances are ordered by image name. These cases are listed, never given a value:
+- an image with no objects of the chosen type, or none with a value for a chosen measurement, or whose saved data could not be read: *excluded*, with the reason;
+- a group with only one image that has values: *nothing to rank against*, and **Select** does not tick it;
+- a measurement with the same value in every image cannot be z-scored: it is named and left out of the distance. If no chosen measurement varies, nothing is ranked.
+
+The table shows group, image, number of objects, each measurement's image mean and group mean, the distance, the rank, whether the image is in the top N, and the status.
+
+**Actions.** **Select the top N per group** (default 1), *replacing* or *adding to* the selection, ticks those images in the wizard's list; you can change the selection afterwards. **Save table...** writes the ranking as a CSV file.
+
+**What the export records.** When you ticked images with **Select** in this wizard and then export, `selection.csv` is written beside the export's info file (`export_info.txt`, `mask_legend.txt` or `panel_figure_info.txt`). It has one row per image ranked: the grouping key and group, the image and its project ID, the object type, the number of objects, each measurement's image mean, number of objects with a value and group mean, the distance, the rank, the status, whether the image was `suggested`, whether it was `exported`, and the distance rule. Numbers use a decimal point; a value that does not exist is written `not available`.
+
+For Rendered and Panel / Montage exports the suggested methods text (see *GeoJSON & Metadata Sidecars*) then gets one more sentence:
+- when the exported images are exactly the suggested ones, it states the rule: *"The images were chosen as the image closest to its group mean in each group (groups by the image metadata "Treatment"; for each image, the mean of the detection measurement "Mean intensity" over its detections; distance: absolute difference between the image mean and the group mean of "Mean intensity"); the ranking is listed in selection.csv."*
+- when you changed the selection after ticking: *"The images were chosen by the author, with a ranking of the images by closeness to their group mean (...) in selection.csv as a guide."*
+- when you kept the suggestion but some images failed to export, it states the rule and how many of the suggested images were exported.
+
+Without an applied suggestion, nothing is added and no `selection.csv` is written. The idea of ranking subjects by closeness to their group and keeping the evidence as `selection.csv` comes from Fiji's [Figure Panel Builder](https://imagej.net/plugins/figure-panel-builder); no code was taken from it.
+
+</details>
+
+<details>
 <summary><h3>GeoJSON & Metadata Sidecars</h3></summary>
 
 **GeoJSON Export** -- An orthogonal option available alongside any export category. When enabled, QuIET exports all annotations and detections as a `.geojson` file per image -- useful for COCO/YOLO-style training pipelines that need geometry alongside image data. Enable via the **"Also export GeoJSON annotations"** checkbox on the image selection step.
@@ -830,7 +868,7 @@ What a script does not reproduce:
 - **SVG**: a script for an SVG export writes PNG, because SVG output needs QuIET.
 - **Per-Image Saved Settings**: the script reads each image's saved brightness and contrast when it runs, so a change you save later changes its output.
 - **Panel / Montage**: its script only records the settings (see the Panel / Montage section).
-- **`export_manifest.csv` and the suggested methods text**: a script writes neither; only an export run from the wizard does.
+- **`export_manifest.csv`, `selection.csv` and the suggested methods text**: a script writes none of them; only an export run from the wizard does.
 - A classifier chosen as **(Active Overlay)** is the viewer's live classifier, not one saved in the project, so a script cannot load it; such an export is not added to the workflow history.
 
 Use the **Copy Script** or **Save Script...** buttons on the last step (shown in **Advanced** mode) to capture the generated script before or after running an export. When **Add to Workflow** is ticked (the default), the script is also added to each exported image's workflow history.
@@ -867,6 +905,7 @@ Exports are written to a configurable output directory. The default structure un
       panel_figure.png
       panel_figure_info.txt  # Layout, recipe, sources, methods text
       export_manifest.csv    # Per cell: source, region, range used, clipping
+      selection.csv          # Only after "Suggest representative images": the ranking
 ```
 
 Tile names come from QuPath's `TileExporter`: when the downsample is not 1, `d=<downsample>,` comes first inside the brackets, and a label tile that would have the image tile's extension gets `-labelled` added. Other filenames are sanitized using QuPath's `GeneralTools.stripInvalidFilenameChars()` for cross-platform compatibility.
@@ -989,6 +1028,8 @@ src/main/java/qupath/ext/quiet/
     ExportRecorder.java            # Builds manifest rows from an open image as the renderers draw it
     AnnotationRegions.java         # The regions and file names of a per-annotation export
     MethodsText.java               # The "Suggested methods text" paragraph
+    RepresentativeRanking.java     # Ranks images by closeness to their group mean; selection.csv
+    ImageMeasurementSummary.java   # Per-image measurement sums read from the saved hierarchy
     GlobalDisplayRangeScanner.java # Global min/max display range computation
     ScriptGenerator.java           # Script generation dispatcher
     RenderedScriptGenerator.java   # Groovy script for rendered export
@@ -1009,6 +1050,7 @@ src/main/java/qupath/ext/quiet/
     PanelRecipePane.java           # Panel Step 2: recipe category + embedded config + load/save
     PanelLayoutPane.java           # Panel layout step: grid, gutters, background, cell-fit, captions, output
     ImageSelectionPane.java        # Step 3: image list + run + advice button (Step 1 in panel mode)
+    RepresentativeImagesWindow.java # "Suggest representative images" window
     PanelLayoutPreview.java        # Panel layout preview window (drag to swap cells)
     ThemeColors.java               # Text colors that suit QuPath's light and dark themes
     ImageEntryItem.java            # Wrapper for ProjectImageEntry in the image selection list
