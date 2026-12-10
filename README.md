@@ -57,7 +57,7 @@ The extension appears under **Extensions > QuIET**, with two menu items: **Image
 4. **Step 2** -- Configure export settings (grouped into collapsible sections). A QUAREP-LiMi guidelines panel on the right provides context-sensitive recommendations based on your project's images.
 5. **Step 3** -- Select images, choose output directory, review Publication Advice, and click **Export**
 
-When the export finishes, the bottom of the wizard reads `Exported N images.` and the output folder (`exports/<category>` inside the project, unless you chose another) opens in your file browser. It holds the exported files and a metadata file (`export_info.txt`, or `mask_legend.txt` for masks).
+When the export finishes, the bottom of the wizard reads `Exported N images.` and the output folder (`exports/<category>` inside the project, unless you chose another) opens in your file browser. It holds the exported files and a metadata file (`export_info.txt`, or `mask_legend.txt` for masks). Rendered exports also get `export_manifest.csv`.
 
 All five categories use this **3-step** flow. Composing a multi-image figure is a separate **Extensions > QuIET > Panel / Montage Export...** menu item with its own **3-step** flow -- see *Making a panel figure* below.
 
@@ -70,6 +70,34 @@ Every single-image export also generates a **Groovy script** that you can copy, 
 ---
 
 ## What's new
+
+**Unreleased (on main, release pending)** -- A record of every export, advice on common mistakes, a color vision preview, and drawing and layout additions:
+
+*A record you can keep with the figure*
+- **Rendered** and **Panel / Montage** exports write `export_manifest.csv`: for each output file and channel, the source image and file, the region, the source and output pixel size, the display range actually used (also for **Per-Image Saved Settings**), and the fraction of pixels below and above that range.
+- `export_info.txt` and `panel_figure_info.txt` end with a suggested methods paragraph built only from what the export set or read. The record states that scaling is linear and that the viewer's gamma is not applied.
+- **Record SHA-256 of each source file** (last step, Advanced mode, off by default) adds a checksum of each source file to the manifest.
+- **Suggest representative images...** (Advanced mode) ranks the images in each group by closeness to the group's mean and ticks the top ones. An export made from the suggestion writes `selection.csv` and adds one sentence to the methods paragraph.
+
+*Advice while you set up an export*
+- Several visible channels in the same color; a visible channel that looks empty; a pixel size that was edited in QuPath; images with different pixel sizes in one batch.
+- In **Panel / Montage**: cells drawn at different scales, and a fixed scale bar too short to see.
+- The same image selected twice, and look-alike images (mirrored, rotated or with inverted contrast); at most 50 images are compared.
+- **Journal figure rules** (Panel / Montage, Advanced mode): check the figure's width, height, text size and resolution against Nature, PLOS, eLife or values you type in (**Custom**). Each journal shows its guidelines link and the date its values were read.
+
+*Preview*
+- **Simulate color vision** shows the preview as seen with protanopia, deuteranopia or tritanopia. It changes only the preview.
+
+*Drawing and layout*
+- SVG output keeps the arrowheads of QuPath's arrow annotations.
+- **Draw as text only** draws annotations of one class as their name, so a word can be placed on the image.
+- **Show names** now draws object names.
+- A Panel / Montage can draw one inset per cell (**Inset (zoom)** section, Layout step).
+
+*Changes to existing output*
+- Split-channel and split-stain files exported with a target DPI carried a scale bar with the wrong label (the label assumed the configured downsample instead of the one used). Fixed.
+- **One Image Per Annotation** files are numbered from top to bottom and then left to right. Before, the numbering could change between runs, so the numbers can differ from earlier exports.
+- **Show names** did nothing up to 1.5.1; an export with it ticked now shows names.
 
 **v1.5.0** -- Readable text, one legend per panel, and legends for the objects drawn:
 - **Text background** (**Outline**, **Box** or **Auto**, the default) applies to every piece of text on the image: scale bar, info label, panel label, legends and color scale bar. **Auto** reads the image under each block. It keeps the plain outline only where the text already reaches a 4.5:1 contrast (the WCAG level for normal text) on everything behind it, and adds a semi-transparent box everywhere else. **Text color** can be **Auto**: black on light areas, white on dark ones. Before, the info label and legends were always white, which was hard to read on pale H&E.
@@ -733,6 +761,8 @@ The layout is measured in pixels, so the check needs the **Figure resolution (dp
 | PLOS ONE, PLOS Biology | https://journals.plos.org/plosone/s/figures (the PLOS Biology page, https://journals.plos.org/plosbiology/s/figures, states the same values) | 2026-12-10 | width 66.8 to 190.5 mm, height at most 222.3 mm, text at least 8 pt, resolution at least 300 dpi |
 | eLife | https://elife-rp.msubmit.net/html/elife-rp_author_instructions.html | 2026-12-10 | width at least 100 mm (200 mm for a full typeset page), resolution at least 300 dpi |
 
+**Custom** checks the values you type in (column widths, maximum height, minimum text size, minimum resolution); leave a box empty for a rule you do not want checked. It has no guidelines link, so the record names the values as typed by you.
+
 Science and Cell are not included: their guideline pages could not be read when these values were collected, and QuIET does not use values it has not read from the journal's own page. These are the mechanical rules only. A journal may also ask for a file format, color mode, fonts, or other things QuIET does not check, and a pass here is not a statement that a submission will be accepted. The check covers the text QuIET draws on the figure; text the recipe draws inside a cell (object names, "Draw as text only" annotation text, a legend drawn on every cell) is not measured, and the advice and the record say so when names or annotation text are on. A shared legend's width is included in the size only in the exported record, not in the live estimate.
 
 The **Layout preview** window uses the same placement and scale-bar arithmetic as the export, so each cell shows where its image lands, at what scale, and with which bar. Point at a panel to read its image name, microns per figure pixel, visible image size and scale-bar length; enlarge the window to see each cell bigger.
@@ -775,6 +805,9 @@ All panel settings persist across QuPath sessions, like every other QuIET settin
 | `quiet.panel.inset.sourceX` / `sourceY` / `sourceW` / `sourceH` | Source region as fractions of the cell image, for `FRACTIONS` |
 | `quiet.panel.inset.magnification` / `position` | Whole-number magnification (2 to 16) and the corner tried first |
 | `quiet.panel.inset.frameColor` / `frameWidth` | Frame color, and width in pixels (0 = auto) |
+| `quiet.panel.journal` / `journalColumn` | Journal chosen for the figure check (empty = none), and its column type |
+| `quiet.panel.figureDpi` | Figure resolution used by the journal check (0 = not set) |
+| `quiet.panel.customJournal.*` | Values typed in for **Custom** |
 | `quiet.panel.format` | Output format for the composed figure |
 | `quiet.panel.recipeCategory` | Last-used single-image recipe category |
 
@@ -805,6 +838,7 @@ All panel settings persist across QuPath sessions, like every other QuIET settin
 | **Scale bar** | Drawn after fitting: none, every cell, or last cell only; corner, length, color, font size, bold |
 | **Legend** | A Rendered recipe's legends: once right of or below the grid (when true for every cell), on every cell, or none |
 | **Text background** | Outline, Box or Auto for the panel letters and scale bars |
+| **Inset (zoom)** | One magnified inset per cell of a Rendered recipe's figure (see *An inset in every cell*) |
 | **Journal figure rules** | Advanced mode: check the figure against a journal's width, height, text size and resolution (see *Journal figure rules*) |
 | **Captions** | Optional per-image filename caption plus metadata lines, drawn above or below each panel |
 | **Panel labels** | Optional per-cell label inside the image area: A,B,C / a,b,c / 1,2,3, configurable corner, font size, bold, color |
@@ -846,7 +880,7 @@ For Rendered and Panel / Montage exports the suggested methods text (see *GeoJSO
 - when you changed the selection after ticking: *"The images were chosen by the author, with a ranking of the images by closeness to their group mean (...) in selection.csv as a guide."*
 - when you kept the suggestion but some images failed to export, it states the rule and how many of the suggested images were exported.
 
-Without an applied suggestion, nothing is added and no `selection.csv` is written. The idea of ranking subjects by closeness to their group and keeping the evidence as `selection.csv` comes from Fiji's [Figure Panel Builder](https://imagej.net/plugins/figure-panel-builder); no code was taken from it.
+Without an applied suggestion, nothing is added and no `selection.csv` is written. The idea of ranking subjects by closeness to their group and keeping the evidence as `selection.csv` comes from Fiji's Figure Panel Builder (see *Acknowledgments*); no code was taken from it.
 
 </details>
 
@@ -883,7 +917,7 @@ Without an applied suggestion, nothing is added and no `selection.csv` is writte
 - the scaling (`linear`, with a note when the viewer gamma was not 1) and the scale bar length drawn
 - a brightfield RGB image has one row, with the channel color and clipping `not applicable`; a split-channel export has a row for the merged file and one for each channel file. A value QuIET could not read is written `not available`, never guessed.
 
-**Record SHA-256 of each source file** (last step, **Advanced** mode, Rendered and Panel / Montage only, off by default) adds each source file's SHA-256 checksum to the manifest, so a reader can confirm a figure came from a given file. Whole-slide files can be gigabytes, so this can take minutes; the progress shows under the progress bar, and each file is read once. Only files on this computer are hashed; for others, and for formats split over several files, only the file QuPath opens is hashed, or `not available` is written. Size and modified time are always written.
+**Record SHA-256 of each source file** (last step, **Advanced** mode, Rendered and Panel / Montage only, off by default) adds each source file's SHA-256 checksum to the manifest, so a reader can confirm a figure came from a given file. Whole-slide files can be gigabytes, so this can take minutes; the progress shows under the progress bar, and each file is read once. Only files on this computer are hashed; for others, and for formats split over several files, only the file QuPath opens is hashed, or `not available` is written. Size and modified time are always written. In Simple mode the box is hidden and no checksum is recorded.
 
 **Suggested methods text.** `export_info.txt` (Rendered) and `panel_figure_info.txt` (Panel / Montage) end with a paragraph ready to paste into a methods section. Every sentence is built from a value QuIET set or read during this export: the QuPath and QuIET versions; the pixel size and downsample; the display mode and ranges (stated once when one range applied to every image, otherwise a pointer to `export_manifest.csv`); linear scaling and any gamma the export did not apply; channel colors or stain vectors; the classifier, map or object classes drawn; the scale bar length; the region rule; split channels; the output format and whether it is lossy; and, for a panel, that one recipe was applied to every cell and whether the cells share a scale. A sentence whose fact is unknown is left out. The text does not describe acquisition, sample preparation, analysis or later editing; add those yourself. From the export of two images:
 
@@ -934,9 +968,11 @@ Exports are written to a configurable output directory. The default structure un
       image_001.png
       export_info.txt        # Channel info, display settings, pixel size, methods text
       export_manifest.csv    # Per file and channel: source, region, range used, clipping
+      selection.csv          # Only after "Suggest representative images": the ranking
     masks/                   # Label/mask exports
       image_001.png
       mask_legend.txt        # Label-to-class mapping, pixel size
+      selection.csv          # Only after "Suggest representative images"
     raw/                     # Raw pixel data exports
       image_001.tif
       export_info.txt        # Channel info, pixel size
@@ -1146,7 +1182,7 @@ Future releases may include:
 - Contour/outline mask export
 - COCO/YOLO annotation format export
 
-**Inset / zoom panels are intentionally not built into the Panel / Montage composer.** QuIET's `InsetRenderer` primitive can magnify and frame a region on a single image, but composing a multi-cell figure that *also* has insets on individual cells (with consistent margins, connecting lines and labels) is a layout problem better solved in a vector editor. For figures of that shape, export the cells from QuIET and assemble them in [Inkscape](https://inkscape.org/) (free, open-source), Affinity Designer, or Adobe Illustrator -- those tools already handle the per-cell inset arrangement that would otherwise have to be re-invented inside QuIET. If you want a single-image inset (one zoomed region on one image), that primitive is in the codebase and could be wired into the Rendered config pane -- open an issue if you have a use case.
+A Panel / Montage can draw one inset per cell (**Inset (zoom)** section, Layout step). Connecting lines between the source region and the inset, and more than one inset per cell, are not built; use a vector editor such as [Inkscape](https://inkscape.org/), Affinity Designer or Adobe Illustrator for those. Single-image insets are not available from the wizard.
 
 See `documentation/POTENTIAL_FEATURES.md` for detailed implementation plans.
 
@@ -1179,6 +1215,11 @@ This project is licensed under the Apache License 2.0 - see the [LICENSE](LICENS
 ## Acknowledgments
 
 Built on top of [QuPath](https://qupath.github.io/), an open-source platform for bioimage analysis. QuIET leverages QuPath's `LabeledImageServer`, `TileExporter`, `TransformedServerBuilder`, and `ImageWriterTools` APIs.
+
+The export record, the suggested methods text, the representative-image suggestion and several of the advice checks were prompted by two other figure-making tools. They are credited as inspiration only; no code was taken from either:
+
+- Figure Panel Builder, an ImageJ/Fiji plugin by Jamie Malcolm (BSD-3-Clause): https://github.com/Jay2owe/FigurePanelBuilder, https://imagej.net/plugins/figure-panel-builder
+- PyFigures by Benoit Aigouy (BSD-2-Clause): https://github.com/baigouy/PyFigures
 
 ## AI-Assisted Development
 

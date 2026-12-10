@@ -120,9 +120,14 @@ cropped view centered on one annotation.
 
 ---
 
-### F2. Inset / Zoom Panels
+### F2. Inset / Zoom Panels -- PARTIALLY COMPLETED (on main, release pending, Panel / Montage only)
 
 **Priority:** P1
+
+> **On main, release pending, for Panel / Montage only:** one inset per cell, source region from
+> an annotation class or fixed fractions, whole-number magnification, frame on the source region
+> and the inset. Not built: connecting lines, more than one inset per cell, and insets on a
+> single image from the wizard.
 **Source:** QuickFigures (Inset Tool), BioVoxxel (Create Framed Inset Zoom)
 
 **Description:**
@@ -607,9 +612,12 @@ downsample produces the desired DPI for their image.
 
 ---
 
-### F9. Arrow / Shape Overlays on Export
+### F9. Arrow / Shape Overlays on Export -- PARTIALLY COMPLETED (on main, release pending, arrowheads in SVG)
 
 **Priority:** P2
+
+> **On main, release pending:** SVG output keeps the arrowheads of QuPath's arrow annotations
+> (they were already drawn in raster output).
 **Source:** QuickFigures (arrows, shapes, ROI display), BioVoxxel (overlay export)
 
 **Description:**
@@ -667,9 +675,12 @@ objects -- these are purely visual indicators added during export.
 
 ---
 
-### F10. Color Deficient Vision (CDV) Simulation
+### F10. Color Deficient Vision (CDV) Simulation -- COMPLETED (on main, release pending)
 
-**Priority:** P2
+**Priority:** P2 -- **IMPLEMENTED**
+
+> **On main, release pending:** a **Simulate color vision** choice in the Rendered preview
+> (protanopia, deuteranopia, tritanopia; preview only; Machado et al. 2009 matrices).
 **Source:** BioVoxxel (CDV Test)
 
 **Description:**
@@ -849,9 +860,12 @@ tissue sections or focusing on a specific tissue region.
 
 ---
 
-### F13. Custom Text / Label Overlays -- PARTIALLY COMPLETED (v0.7.0, as Info Label)
+### F13. Custom Text / Label Overlays -- PARTIALLY COMPLETED (v0.7.0, as Info Label; text on the image on main, release pending)
 
 **Priority:** P2
+
+> **On main, release pending:** **Draw as text only** draws annotations of one class as their name,
+> and **Show names** draws object names.
 **Source:** QuickFigures (complex text items, rich formatting)
 
 **Description:**
@@ -907,9 +921,12 @@ directly on the image.
 
 ---
 
-### F14. Metadata Embedding in Export
+### F14. Metadata Embedding in Export -- PARTIALLY COMPLETED (on main, release pending, as a sidecar)
 
 **Priority:** P3
+
+> **On main, release pending, as a sidecar file, not embedded metadata:** `export_manifest.csv`
+> and a suggested methods paragraph. Nothing is written into the image files.
 **Source:** BioVoxxel (Meta-D-Rex, SVG metadata embedding)
 
 **Description:**
