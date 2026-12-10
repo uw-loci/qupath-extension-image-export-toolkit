@@ -47,6 +47,7 @@ import qupath.ext.quiet.export.ExportCategory;
 import qupath.ext.quiet.export.OutputFormat;
 import qupath.ext.quiet.export.PanelComposer;
 import qupath.ext.quiet.export.PanelExportConfig;
+import qupath.ext.quiet.export.PanelTextSizes;
 import qupath.ext.quiet.export.PanelInset;
 import qupath.ext.quiet.export.PanelImageExporter;
 import qupath.ext.quiet.export.PanelLabelRenderer;
@@ -540,6 +541,7 @@ public class PanelLayoutPane extends VBox {
         scaleBarFontSizeSpinner.valueProperty().addListener((o, a, b) -> update.run());
         scaleBarBoldCheck.selectedProperty().addListener((o, a, b) -> update.run());
         legendModeCombo.valueProperty().addListener((o, a, b) -> update.run());
+        legendModeCombo.valueProperty().addListener((o, a, b) -> captionEnabledUpdater.run());
         textBackgroundCombo.valueProperty().addListener((o, a, b) -> update.run());
         update.run();
 
@@ -859,7 +861,9 @@ public class PanelLayoutPane extends VBox {
             boolean anyContent = showFilenameCheck.isSelected()
                     || metadataFieldsList.getItems().stream()
                             .anyMatch(MetadataFieldItem::isSelected);
-            captionFontSizeSpinner.setDisable(!anyContent);
+            // The caption font size also sets the shared legend's text
+            captionFontSizeSpinner.setDisable(!anyContent && !PanelTextSizes.sharedLegendDrawn(
+                    legendModeCombo == null ? null : legendModeCombo.getValue(), recipeConfig));
             captionColorPicker.setDisable(!anyContent);
             aboveRadio.setDisable(!anyContent);
             belowRadio.setDisable(!anyContent);
@@ -1204,6 +1208,7 @@ public class PanelLayoutPane extends VBox {
                                     Object recipeConfig) {
         this.selectedEntries = entries != null ? entries : new ArrayList<>();
         this.recipeConfig = recipeConfig;
+        captionEnabledUpdater.run();
         int n = selectedEntries.size();
 
         // Near-square re-seed if the count changed since the grid was seeded.

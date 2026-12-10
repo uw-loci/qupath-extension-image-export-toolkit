@@ -5,7 +5,6 @@ import java.util.List;
 import java.util.Locale;
 import java.util.ResourceBundle;
 
-import qupath.ext.quiet.export.ExportCategory;
 import qupath.ext.quiet.export.PanelCellGeometry;
 import qupath.ext.quiet.export.PanelComposer;
 import qupath.ext.quiet.export.PanelExportConfig;
@@ -45,8 +44,7 @@ final class JournalAdvice {
             return List.of();
         }
         long[] size = PanelComposer.computeFigureSize(config, cellWidth, cellHeight, maxLines);
-        boolean legendPossible = config.getLegendMode().isOnce()
-                && config.getRecipeCategory() == ExportCategory.RENDERED;
+        boolean legendPossible = PanelTextSizes.sharedLegendDrawn(config);
         var texts = PanelTextSizes.of(config, cellWidth, cellHeight, placements, legendPossible);
         var items = new ArrayList<>(items(selection, config.getFigureDpi(), size[0], size[1], texts,
                 legendPossible));
@@ -139,10 +137,10 @@ final class JournalAdvice {
                 description, null, action, null);
     }
 
-    /** Plain-language name of a text kind; a legend alone may not exist in this figure. */
+    /** Plain-language name of a text kind with its verb, e.g. "legend text is". */
     private static String kindText(TextSize.Kind kind) {
-        return kind == TextSize.Kind.LEGEND
-                ? kind.description() + " (if the figure has a legend)" : kind.description();
+        boolean plural = kind == TextSize.Kind.PANEL_LABEL || kind == TextSize.Kind.SCALE_BAR;
+        return kind.description() + (plural ? " are" : " is");
     }
 
     private static String control(TextSize.Kind kind) {

@@ -10,7 +10,9 @@ import org.junit.jupiter.api.Test;
 
 import qupath.ext.quiet.advice.PublicationAdviceChecker.PanelCell;
 import qupath.ext.quiet.export.CellFitMode;
+import qupath.ext.quiet.export.ExportCategory;
 import qupath.ext.quiet.export.PanelExportConfig;
+import qupath.ext.quiet.export.RenderedExportConfig;
 import qupath.ext.quiet.journal.JournalCatalog;
 import qupath.ext.quiet.journal.JournalSelection;
 
@@ -87,13 +89,30 @@ class JournalAdviceTest {
         assertTrue(items.stream().anyMatch(i -> i.title().contains("Resolution is lower")));
     }
 
+    private static RenderedExportConfig recipe(boolean channelLegend) {
+        return new RenderedExportConfig.Builder().classifierName("t")
+                .outputDirectory(new java.io.File(System.getProperty("java.io.tmpdir")))
+                .showChannelLegend(channelLegend).showObjectLegend(false).build();
+    }
+
     @Test
-    void aLegendAloneIsHedgedBecauseItMayNotExist() throws IOException {
+    void legendTextIsNotCheckedWhenTheRecipeDrawsNoLegend() throws IOException {
         var cfg = base().legendMode(PanelExportConfig.LegendMode.RIGHT)
+                .recipeCategory(ExportCategory.RENDERED).recipeConfig(recipe(false))
+                .journal(nature("single")).figureDpi(300).buildForLayout();
+        var items = run(cfg, 1000, 800);
+        assertTrue(items.stream().noneMatch(i -> i.title().contains("Text is smaller")),
+                items.toString());
+    }
+
+    @Test
+    void aDrawnLegendIsCheckedWithoutAHedge() throws IOException {
+        var cfg = base().legendMode(PanelExportConfig.LegendMode.RIGHT)
+                .recipeCategory(ExportCategory.RENDERED).recipeConfig(recipe(true))
                 .journal(nature("single")).figureDpi(300).buildForLayout();
         var text = run(cfg, 1000, 800).stream()
                 .filter(i -> i.title().contains("Text is smaller")).findFirst().orElseThrow();
-        assertTrue(text.description().contains("legend text (if the figure has a legend)"),
-                text.description());
+        assertTrue(text.description().contains("the legend text is 2.4 pt"), text.description());
+        assertTrue(text.suggestedAction().contains("at least 21 px"), text.suggestedAction());
     }
 }

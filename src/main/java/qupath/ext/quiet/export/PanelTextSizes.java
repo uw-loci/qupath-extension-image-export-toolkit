@@ -60,6 +60,30 @@ public final class PanelTextSizes {
     }
 
     /**
+     * True if a shared legend is drawn beside the grid: the legend is drawn once and the
+     * Rendered recipe draws a channel legend, an object legend or a map's color scale.
+     *
+     * @param config the panel settings
+     */
+    public static boolean sharedLegendDrawn(PanelExportConfig config) {
+        return sharedLegendDrawn(config.getLegendMode(), config.getRecipeConfig());
+    }
+
+    /**
+     * As {@link #sharedLegendDrawn(PanelExportConfig)}, from the legend mode and the recipe.
+     *
+     * @param mode   the panel's legend mode; null counts as no shared legend
+     * @param recipe the recipe's single-image config object, or null
+     */
+    public static boolean sharedLegendDrawn(PanelExportConfig.LegendMode mode, Object recipe) {
+        return mode != null && mode.isOnce()
+                && recipe instanceof RenderedExportConfig rc
+                && (RenderedImageExporter.wantChannelLegend(rc) || rc.isShowObjectLegend()
+                    || (rc.getRenderMode() == RenderedExportConfig.RenderMode.DENSITY_MAP_OVERLAY
+                        && rc.colorScaleBar().show()));
+    }
+
+    /**
      * True if the recipe draws text inside each cell that this class does not measure:
      * object names ("Show names") or "Draw as text only" annotation text.
      */
