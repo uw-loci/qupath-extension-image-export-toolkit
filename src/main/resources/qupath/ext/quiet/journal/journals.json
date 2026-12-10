@@ -1,0 +1,65 @@
+{
+  "schema": 1,
+  "journals": [
+    {
+      "id": "nature",
+      "name": "Nature",
+      "url": "https://www.nature.com/nature/for-authors/final-submission",
+      "accessed": "2026-12-10",
+      "scope": "Final print-only artwork, requested after a manuscript is accepted in principle.",
+      "columns": [
+        {"id": "single", "label": "Single column", "maxWidthMm": 89,
+         "source": "Nature's standard figure sizes are 89 mm wide (single column) and 183 mm wide (double column)."},
+        {"id": "oneAndHalf", "label": "Column and a half", "minWidthMm": 120, "maxWidthMm": 136,
+         "source": "Figures can also be a column-and-a-half where necessary (120-136 mm)."},
+        {"id": "double", "label": "Double column", "maxWidthMm": 183,
+         "source": "Nature's standard figure sizes are 89 mm wide (single column) and 183 mm wide (double column)."}
+      ],
+      "maxHeightMm": 247,
+      "minFontPt": 5,
+      "minDpi": 300,
+      "sources": {
+        "maxHeightMm": "The full depth of a Nature page is 247 mm.",
+        "minFontPt": "Maximum text size for all other text should be 7 pt; minimum text size should be 5 pt.",
+        "minDpi": "All photographic images must be supplied at a minimum of 300 dpi at the maximum size they can be used."
+      }
+    },
+    {
+      "id": "plos",
+      "name": "PLOS (PLOS ONE, PLOS Biology)",
+      "url": "https://journals.plos.org/plosone/s/figures",
+      "alsoVerifiedAt": ["https://journals.plos.org/plosbiology/s/figures"],
+      "accessed": "2026-12-10",
+      "scope": "Figure file requirements; the PLOS ONE and PLOS Biology pages state the same values.",
+      "columns": [
+        {"id": "figure", "label": "Figure width", "minWidthMm": 66.8, "maxWidthMm": 190.5,
+         "source": "Dimensions table: Minimum width 6.68 cm (789 pixels at 300 dpi); Maximum width 19.05 cm (2250 pixels at 300 dpi)."}
+      ],
+      "maxHeightMm": 222.3,
+      "minFontPt": 8,
+      "minDpi": 300,
+      "sources": {
+        "maxHeightMm": "Dimensions table: Height maximum 22.23 cm (2625 pixels at 300 dpi).",
+        "minFontPt": "Use only Arial, Times, or Symbol font in 8-12 point.",
+        "minDpi": "Ensure that your images have a resolution of at least 300 pixels per inch (ppi) and appear sharp, not pixelated."
+      }
+    },
+    {
+      "id": "elife",
+      "name": "eLife",
+      "url": "https://elife-rp.msubmit.net/html/elife-rp_author_instructions.html",
+      "accessed": "2026-12-10",
+      "scope": "Author instructions for eLife Reviewed Preprints, figure upload section.",
+      "columns": [
+        {"id": "figure", "label": "Figure", "minWidthMm": 100,
+         "source": "All figures must be uploaded at a minimum dpi of 300 and a minimum physical width size of 10cm."},
+        {"id": "fullPage", "label": "Full typeset page width", "minWidthMm": 200,
+         "source": "If you anticipate any figures being the equivalent width of a full typeset page, they must be uploaded at a minimum physical width of 20cm and remain at 300 dpi."}
+      ],
+      "minDpi": 300,
+      "sources": {
+        "minDpi": "All figures must be uploaded at a minimum dpi of 300 and a minimum physical width size of 10cm."
+      }
+    }
+  ]
+}

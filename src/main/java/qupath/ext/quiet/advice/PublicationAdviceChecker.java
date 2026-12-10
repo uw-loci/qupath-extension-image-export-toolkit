@@ -87,6 +87,8 @@ public class PublicationAdviceChecker {
         var placements = placePanelCells(config, cellWidth, cellHeight, cells);
         checkPanelScaleConsistency(config, cells, placements, items);
         checkPanelScaleBarLength(config, cellWidth, cellHeight, cells, placements, items);
+        items.addAll(JournalAdvice.items(config, cellWidth, cellHeight, placements,
+                (config.isShowFilenameCaption() ? 1 : 0) + config.getMetadataFields().size()));
         return items;
     }
 

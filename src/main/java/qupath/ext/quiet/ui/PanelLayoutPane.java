@@ -134,6 +134,9 @@ public class PanelLayoutPane extends VBox {
     private TextField filenameField;
     private Label extensionLabel;
 
+    private final JournalFigurePane journalPane = new JournalFigurePane();
+    private VBox journalSection;
+
     private Label composedSizeLabel;
     private Label estimatedFileSizeLabel;
     private Label formatGatingNotice;
@@ -193,6 +196,7 @@ public class PanelLayoutPane extends VBox {
                 buildPreviewSection(),
                 buildOutputSection(),
                 buildSizeSection(),
+                buildJournalSection(),
                 progressBar,
                 statusLabel);
     }
@@ -931,6 +935,29 @@ public class PanelLayoutPane extends VBox {
         return new VBox(6, sectionLabel, grid);
     }
 
+    private VBox buildJournalSection() {
+        journalPane.setOnChange(this::updateSizeFeedback);
+        var section = new VBox(6, SectionBuilder.createSection(
+                resources.getString("panel.step4.journalSection"), false, journalPane));
+        journalSection = section;
+        section.setVisible(!journalPane.isSimple());
+        section.setManaged(!journalPane.isSimple());
+        return section;
+    }
+
+    /**
+     * Show the journal controls in Advanced mode only; Simple mode turns the check off.
+     *
+     * @param simple true for Simple mode
+     */
+    public void setSimpleMode(boolean simple) {
+        journalPane.setSimpleMode(simple);
+        if (journalSection != null) {
+            journalSection.setVisible(!simple);
+            journalSection.setManaged(!simple);
+        }
+    }
+
     private VBox buildSizeSection() {
         composedSizeLabel = new Label();
         composedSizeLabel.setTooltip(tooltip("tooltip.panel.composedSize"));
@@ -1147,6 +1174,7 @@ public class PanelLayoutPane extends VBox {
         QuietPreferences.setPanelScaleBarColor(toHex(scaleBarColorPicker.getValue()));
         QuietPreferences.setPanelScaleBarFontSize(scaleBarFontSizeSpinner.getValue());
         QuietPreferences.setPanelScaleBarBold(scaleBarBoldCheck.isSelected());
+        journalPane.save();
         QuietPreferences.setPanelInsetShow(insetShowCheck.isSelected());
         QuietPreferences.setPanelInsetSource(insetSourceCombo.getValue().name());
         QuietPreferences.setPanelInsetSourceClass(insetClassCombo.getValue());
@@ -1561,6 +1589,8 @@ public class PanelLayoutPane extends VBox {
                 .scaleBarBold(scaleBarBoldCheck.isSelected())
                 .legendMode(legendModeCombo.getValue())
                 .textBackground(textBackgroundCombo.getValue())
+                .figureDpi(journalPane.figureDpi())
+                .journal(journalPane.selection())
                 .inset(buildInset());
         return builder;
     }

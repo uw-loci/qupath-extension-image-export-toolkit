@@ -68,12 +68,25 @@ public class PanelLabelRenderer {
                                        Color color, TextBackground background,
                                        TextRenderUtils.Backdrop backdrop) {
         int minDim = Math.min(imageWidth, imageHeight);
-        int effectiveFontSize = fontSize <= 0
-                ? Math.max(14, minDim / 25)
-                : TextRenderUtils.resolveFontSize(fontSize, minDim);
+        int effectiveFontSize = effectiveFontSize(fontSize, imageWidth, imageHeight);
         int margin = Math.max(10, minDim / 40);
         TextRenderUtils.drawCornerText(g2d, imageWidth, imageHeight, label, position,
                 effectiveFontSize, margin, bold, color, background, backdrop);
+    }
+
+    /**
+     * The font size a panel label is drawn at.
+     *
+     * @param fontSize    requested size in pixels; 0 = auto-compute from the cell
+     * @param imageWidth  cell width in pixels
+     * @param imageHeight cell height in pixels
+     * @return the font size in pixels
+     */
+    public static int effectiveFontSize(int fontSize, int imageWidth, int imageHeight) {
+        int minDim = Math.min(imageWidth, imageHeight);
+        return fontSize <= 0
+                ? Math.max(14, minDim / 25)
+                : TextRenderUtils.resolveFontSize(fontSize, minDim);
     }
 
     /**

@@ -382,6 +382,8 @@ public final class PanelImageExporter {
             cells.clear();
             throw oom;
         }
+        List<String> journalLines = journalLines(config, figure, cellWidth, cellHeight, cells,
+                sharedLegend);
         double common = PanelComposer.commonMicronsPerPixel(config, cells, cellWidth, cellHeight);
         List<ExportManifest.Entry> manifestEntries = new ArrayList<>();
         int placed = Math.min(cells.size(), config.getRows() * config.getCols());
@@ -429,11 +431,45 @@ public final class PanelImageExporter {
             }
         }
         recordLines.addAll(ExportMetadataWriter.panelLegendLines(config, legendLines));
+        recordLines.addAll(journalLines);
         recordLines.addAll(PanelInsetRenderer.recordLines(inset, config.getRecipeCategory(),
                 insetCorners, insets));
         return new PanelResult(outputFile, composedCellCount, skipped, errors,
                 figure.getWidth(), figure.getHeight(), recordLines, manifestEntries,
                 common > 0 ? common : Double.NaN);
+    }
+
+    /**
+     * The journal check of the composed figure as record lines; empty when no journal is set.
+     */
+    private static List<String> journalLines(PanelExportConfig config, BufferedImage figure,
+                                             int cellWidth, int cellHeight,
+                                             List<PanelComposer.Cell> cells,
+                                             LegendContent legend) {
+        if (config.getJournal() == null) {
+            return List.of();
+        }
+        int n = cells.size();
+        double[] w = new double[n];
+        double[] h = new double[n];
+        double[] um = new double[n];
+        for (int i = 0; i < n; i++) {
+            w[i] = cells.get(i).getImage().getWidth();
+            h[i] = cells.get(i).getImage().getHeight();
+            um[i] = cells.get(i).getMicronsPerPixel();
+        }
+        var placements = PanelCellGeometry.placeAll(config.getCellFitMode(),
+                config.isMatchScale(), cellWidth, cellHeight, w, h, um);
+        boolean legendDrawn = legend != null && !legend.isEmpty()
+                && config.getLegendMode().isOnce();
+        var lines = new ArrayList<String>(
+                qupath.ext.quiet.journal.JournalReport.recordLines(config.getJournal(),
+                        config.getFigureDpi(), figure.getWidth(), figure.getHeight(),
+                        PanelTextSizes.of(config, cellWidth, cellHeight, placements,
+                                legendDrawn),
+                        PanelTextSizes.recipeDrawsUnmeasuredText(config)));
+        lines.add("");
+        return lines;
     }
 
     /**

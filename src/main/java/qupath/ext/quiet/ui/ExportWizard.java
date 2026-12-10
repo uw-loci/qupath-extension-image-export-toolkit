@@ -412,6 +412,7 @@ public class ExportWizard {
             case 3 -> {
                 if (panelLayoutPane == null) {
                     panelLayoutPane = new PanelLayoutPane(qupath, stage);
+                    panelLayoutPane.setSimpleMode(simpleModeToggle.isSelected());
                 }
                 // Default the output directory the first time the layout
                 // step is shown.
@@ -469,6 +470,9 @@ public class ExportWizard {
         imageSelectionPane.setSimpleMode(simple);
         if (panelRecipePane != null) {
             panelRecipePane.applySimpleMode(simple);
+        }
+        if (panelLayoutPane != null) {
+            panelLayoutPane.setSimpleMode(simple);
         }
     }
 

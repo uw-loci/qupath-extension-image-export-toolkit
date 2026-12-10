@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
+import qupath.ext.quiet.journal.JournalSelection;
 import qupath.lib.common.GeneralTools;
 
 /**
@@ -113,6 +114,8 @@ public class PanelExportConfig {
     private final boolean scaleBarBold;
     private final LegendMode legendMode;
     private final TextBackground textBackground;
+    private final int figureDpi;
+    private final JournalSelection journal;
     private final PanelInset inset;
 
     private PanelExportConfig(Builder b) {
@@ -150,6 +153,8 @@ public class PanelExportConfig {
         this.scaleBarBold = b.scaleBarBold;
         this.legendMode = b.legendMode;
         this.textBackground = b.textBackground;
+        this.figureDpi = b.figureDpi;
+        this.journal = b.journal;
         this.inset = b.inset;
     }
 
@@ -322,6 +327,16 @@ public class PanelExportConfig {
         return textBackground;
     }
 
+    /** The resolution the figure is meant to be printed at; 0 means not set. */
+    public int getFigureDpi() {
+        return figureDpi;
+    }
+
+    /** The journal rules the figure is checked against, or null for none. */
+    public JournalSelection getJournal() {
+        return journal;
+    }
+
     /** The inset drawn in every cell; {@link PanelInset#OFF} by default. */
     public PanelInset getInset() {
         return inset;
@@ -410,6 +425,8 @@ public class PanelExportConfig {
                 .scaleBarBold(scaleBarBold)
                 .legendMode(legendMode)
                 .textBackground(textBackground)
+                .figureDpi(figureDpi)
+                .journal(journal)
                 .inset(inset);
     }
 
@@ -453,6 +470,8 @@ public class PanelExportConfig {
         private boolean scaleBarBold = true;
         private LegendMode legendMode = LegendMode.RIGHT;
         private TextBackground textBackground = TextBackground.AUTO;
+        private int figureDpi = 0;
+        private JournalSelection journal;
         private PanelInset inset = PanelInset.OFF;
 
         /** The inset drawn in every cell; null for none. */
@@ -618,6 +637,16 @@ public class PanelExportConfig {
 
         public Builder legendMode(LegendMode mode) {
             this.legendMode = mode;
+            return this;
+        }
+
+        public Builder figureDpi(int dpi) {
+            this.figureDpi = Math.max(0, dpi);
+            return this;
+        }
+
+        public Builder journal(JournalSelection selection) {
+            this.journal = selection;
             return this;
         }
 
