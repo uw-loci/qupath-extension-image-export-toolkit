@@ -98,6 +98,11 @@ Every single-image export also generates a **Groovy script** that you can copy, 
 - Split-channel and split-stain files exported with a target DPI carried a scale bar with the wrong label (the label assumed the configured downsample instead of the one used). Fixed.
 - **One Image Per Annotation** files are numbered from top to bottom and then left to right. Before, the numbering could change between runs, so the numbers can differ from earlier exports.
 - **Show names** did nothing up to 1.5.1; an export with it ticked now shows names.
+- Exports with **Current Viewer Settings**, **Saved Preset** or **Global Matched** no longer overwrite each exported image's saved brightness, contrast and channel colors in the project. Up to 1.5.1, with **Add to Workflow** ticked (the default), these were replaced by the export's settings.
+- With a target DPI, `export_info.txt` now gives the resolution actually used. Up to 1.5.1 its header gave the configured downsample.
+- Switching from Simple to Advanced shows the **Split Channel Export** and **Split Stains** sections straight away. Up to 1.5.1 they appeared only after reopening the wizard.
+- `panel_figure_info.txt` gives the caption font size in pixels, its real unit. Up to 1.5.1 it said "pt".
+- Panel recipes saved by 1.5.1 and earlier keep loading.
 
 **v1.5.0** -- Readable text, one legend per panel, and legends for the objects drawn:
 - **Text background** (**Outline**, **Box** or **Auto**, the default) applies to every piece of text on the image: scale bar, info label, panel label, legends and color scale bar. **Auto** reads the image under each block. It keeps the plain outline only where the text already reaches a 4.5:1 contrast (the WCAG level for normal text) on everything behind it, and adds a semi-transparent box everywhere else. **Text color** can be **Auto**: black on light areas, white on dark ones. Before, the info label and legends were always white, which was hard to read on pale H&E.
