@@ -327,7 +327,8 @@ final class ExportRecorder {
 
     /**
      * The classes of the objects drawn in a region, chosen as the object legend chooses them,
-     * "Unclassified" for objects without one.
+     * "Unclassified" for objects without one. Hidden annotation classes, such as the panel
+     * inset's source class, are left out.
      *
      * @return the class names in drawing order; empty when no object is drawn
      */
@@ -340,9 +341,14 @@ final class ExportRecorder {
         boolean annotations = config.overlays().includeAnnotations();
         boolean detections = config.overlays().includeDetections();
         var bounds = ImageRegion.createInstance(region[0], region[1], region[2], region[3], 0, 0);
+        var hidden = config.getHiddenAnnotationClasses().isEmpty() ? null
+                : ClassNames.predicate(config.getHiddenAnnotationClasses());
         var names = new LinkedHashSet<String>();
         for (PathObject o : imageData.getHierarchy().getObjectsForRegion(null, bounds, null)) {
             if (!o.hasROI() || (o.isAnnotation() ? !annotations : !(detections && o.isDetection()))) {
+                continue;
+            }
+            if (hidden != null && o.isAnnotation() && hidden.test(o)) {
                 continue;
             }
             names.add(o.getPathClass() == null || o.getPathClass() == PathClass.NULL_CLASS
