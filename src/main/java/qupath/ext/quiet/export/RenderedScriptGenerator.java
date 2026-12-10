@@ -563,6 +563,12 @@ class RenderedScriptGenerator {
         appendLine(sb, "                classSet.contains(name)");
         appendLine(sb, "            }");
         appendLine(sb, "        }");
+        appendLine(sb, "        // Top to bottom, left to right, then class and ID: QuIET's file numbering");
+        appendLine(sb, "        def annClass = { a -> def c = a.getPathClass(); (c == null || c == PathClass.NULL_CLASS) ? 'Unclassified' : c.toString() }");
+        appendLine(sb, "        annotations = annotations.findAll { it.getROI() != null }.sort(false) { a, b ->");
+        appendLine(sb, "            (a.getROI().getBoundsY() <=> b.getROI().getBoundsY()) ?: (a.getROI().getBoundsX() <=> b.getROI().getBoundsX())");
+        appendLine(sb, "                ?: (annClass(a) <=> annClass(b)) ?: (a.getID().toString() <=> b.getID().toString())");
+        appendLine(sb, "        }");
         appendLine(sb, "        if (annotations.isEmpty()) {");
         appendLine(sb, "            println \"  SKIP: No matching annotations\"");
         appendLine(sb, "            baseServer.close()");

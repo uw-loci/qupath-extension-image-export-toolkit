@@ -254,9 +254,16 @@ class ExportManifestTest {
         var names = entries.stream().map(ExportManifest.Entry::outputFile).sorted().toList();
         var files = java.util.Arrays.stream(tempDir.toFile().list()).sorted().toList();
         assertEquals(files, names);
-        // The second Tumor annotation is clamped to the image edge
-        var clamped = entries.stream().filter(e -> e.outputFile().contains("_Tumor_1")).findFirst().orElseThrow();
-        assertArrayEquals(new int[]{57, 57, 43, 43}, clamped.region());
+        // The hierarchy returns annotations in no fixed order, so match regions as a set; the
+        // second Tumor annotation is clamped to the image edge
+        var regions = entries.stream().map(e -> java.util.Arrays.toString(e.region())).sorted().toList();
+        assertEquals(List.of("[0, 0, 14, 14]", "[57, 57, 43, 43]", "[7, 7, 26, 26]"), regions);
+        // Each file holds the region its entry names
+        for (var e : entries) {
+            var img = javax.imageio.ImageIO.read(tempDir.resolve(e.outputFile()).toFile());
+            assertEquals(e.region()[2], img.getWidth(), e.outputFile());
+            assertEquals(e.region()[3], img.getHeight(), e.outputFile());
+        }
     }
 
     @Test

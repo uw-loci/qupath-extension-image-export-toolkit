@@ -3,6 +3,7 @@ package qupath.ext.quiet.export;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -22,6 +23,23 @@ final class AnnotationRegions {
     private AnnotationRegions() {}
 
     /**
+     * Export order: top to bottom, then left to right, then class name, then object ID, so the
+     * same annotations always get the same file names (the hierarchy returns them in no fixed
+     * order). The generated script sorts the same way.
+     */
+    static final Comparator<PathObject> READING_ORDER = Comparator
+            .comparingDouble((PathObject a) -> a.getROI().getBoundsY())
+            .thenComparingDouble(a -> a.getROI().getBoundsX())
+            .thenComparing(AnnotationRegions::className)
+            .thenComparing(a -> a.getID().toString());
+
+    /** The class name used in file names, "Unclassified" for none. */
+    static String className(PathObject annotation) {
+        PathClass pc = annotation.getPathClass();
+        return (pc == null || pc == PathClass.NULL_CLASS) ? "Unclassified" : pc.toString();
+    }
+
+    /**
      * One annotation region.
      *
      * @param annotation the annotation
@@ -34,7 +52,7 @@ final class AnnotationRegions {
     record Region(PathObject annotation, int x, int y, int width, int height, String suffix) {}
 
     /**
-     * The annotation regions of an image, in export order.
+     * The annotation regions of an image, in {@link #READING_ORDER}.
      *
      * @param imageData the image
      * @param config    the rendered configuration (selected classes and padding)
@@ -52,6 +70,8 @@ final class AnnotationRegions {
         if (selectedClasses != null) {
             annotations = annotations.stream().filter(ClassNames.predicate(selectedClasses)).toList();
         }
+        annotations = annotations.stream().filter(a -> a.getROI() != null)
+                .sorted(READING_ORDER).toList();
         int padding = config.getPaddingPixels();
         Map<String, Integer> classCounters = new LinkedHashMap<>();
         var regions = new ArrayList<Region>();
@@ -75,10 +95,7 @@ final class AnnotationRegions {
             h = Math.min(h, serverH - y);
             if (w <= 0 || h <= 0) continue;
 
-            PathClass pc = annotation.getPathClass();
-            String className = (pc == null || pc == PathClass.NULL_CLASS)
-                    ? "Unclassified" : pc.toString();
-            String safeName = GeneralTools.stripInvalidFilenameChars(className);
+            String safeName = GeneralTools.stripInvalidFilenameChars(className(annotation));
             if (safeName == null || safeName.isBlank()) safeName = "Unknown";
             int idx = classCounters.merge(safeName, 1, Integer::sum) - 1;
             regions.add(new Region(annotation, x, y, w, h, "_" + safeName + "_" + idx));

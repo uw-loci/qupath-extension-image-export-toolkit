@@ -376,7 +376,7 @@ Instead of exporting the whole image, you can export individual annotation regio
 | **Export Region** | Whole Image (default), One Image Per Annotation |
 | **Padding (pixels)** | Pixel padding around each annotation's bounding box (default: 0) |
 
-When **One Image Per Annotation** is selected, each annotation's bounding box is exported as a separate image file, with all overlays (classifier, objects, density map, scale bar, panel label) applied to the cropped region. Padding is clamped to image bounds.
+When **One Image Per Annotation** is selected, each annotation's bounding box is exported as a separate image file, with all overlays (classifier, objects, density map, scale bar, panel label) applied to the cropped region. Padding is clamped to image bounds. Files are named `<image>_<Class>_<n>`, numbered within each class from top to bottom and then left to right, so the same annotations always get the same names; a generated script numbers them the same way.
 
 </details>
 
