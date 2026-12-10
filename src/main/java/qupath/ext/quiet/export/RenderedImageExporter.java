@@ -1692,6 +1692,8 @@ public class RenderedImageExporter {
             return null;
         }
 
+        Object savedDisplay = imageData.getProperty(SAVED_DISPLAY_PROPERTY);
+        var savedMetadata = imageData.getServer().getMetadata();
         try {
             var display = ImageDisplay.create(imageData);
 
@@ -1712,6 +1714,33 @@ public class RenderedImageExporter {
         } catch (Exception e) {
             logger.warn("Failed to create ImageDisplay: {}", e.getMessage());
             return null;
+        } finally {
+            restoreSavedDisplay(imageData, savedDisplay, savedMetadata);
+        }
+    }
+
+    /** The ImageData property where QuPath keeps an image's saved display settings. */
+    static final String SAVED_DISPLAY_PROPERTY = ImageDisplay.class.getName();
+
+    /**
+     * Put back the image's saved display and channel metadata, which applying display
+     * settings writes into the ImageData, so a later save of the image keeps its own.
+     *
+     * @param savedDisplay  the display property before the export; null if there was none
+     * @param savedMetadata the server metadata before the export
+     */
+    private static void restoreSavedDisplay(ImageData<BufferedImage> imageData,
+                                            Object savedDisplay,
+                                            qupath.lib.images.servers.ImageServerMetadata savedMetadata) {
+        Object now = imageData.getProperty(SAVED_DISPLAY_PROPERTY);
+        if (savedDisplay == null && now != null) {
+            imageData.removeProperty(SAVED_DISPLAY_PROPERTY);
+        } else if (savedDisplay != null && !savedDisplay.equals(now)) {
+            imageData.setProperty(SAVED_DISPLAY_PROPERTY, savedDisplay);
+        }
+        var server = imageData.getServer();
+        if (!savedMetadata.equals(server.getMetadata())) {
+            server.setMetadata(savedMetadata);
         }
     }
 
