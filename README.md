@@ -227,6 +227,8 @@ Produce **publication-ready figures** -- the image as it looks in QuPath, with y
 
 **Preview Current Image** renders the open image with the current settings in a separate window. While that window is open it updates as you change any setting -- scale bar, panel and info labels, color legend, display settings, overlays -- usually within a second, so you can place and size labels without clicking Preview again. A line under the image says *Updating...* while it redraws. The preview of a split-channel export shows the first visible channel; the preview of an annotation-region export shows the first matching annotation.
 
+**Simulate color vision** (a choice above the preview image) shows the preview as a viewer with protanopia (no red cones), deuteranopia (no green cones) or tritanopia (no blue cones) would see it; the default is Normal, and each new preview window opens on Normal. While a simulation is on, a line under the image says so. It changes only the picture in the preview window: exported images, the generated script and the export record are never simulated. The simulation applies the full-severity matrices of Machado, Oliveira and Fernandes (2009) to linear RGB (the sRGB values are linearized first and re-encoded after), so it is an approximation of one published model, not a clinical test, and it cannot show how a particular viewer sees. Use it as a quick check that channels you color differently stay apart; for a figure with several channels, magenta/green or other color-blind-safe pairs are still the safer choice.
+
 <details>
 <summary><b>Density / Map Overlay</b></summary>
 
@@ -1072,6 +1074,10 @@ If you use QuIET in published work, please cite the repository and the version y
 If you followed the publication checklists that QuIET's advice is built on, cite them too:
 
 > Schmied C, Nelson MS, et al. Community-developed checklists for publishing images and image analyses. *Nature Methods* 21, 170-181 (2024; published online 2023). https://doi.org/10.1038/s41592-023-01987-9
+
+If you used the **Simulate color vision** preview, the method is:
+
+> Machado GM, Oliveira MM, Fernandes LAF. A physiologically-based model for simulation of color vision deficiency. *IEEE Transactions on Visualization and Computer Graphics* 15(6), 1291-1298 (2009). https://doi.org/10.1109/TVCG.2009.113
 
 ## License
 
