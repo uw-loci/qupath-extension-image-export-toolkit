@@ -374,6 +374,7 @@ public class ExportWizard {
                 if (currentDir == null) {
                     imageSelectionPane.setDefaultOutputDir(selectedCategory);
                 }
+                imageSelectionPane.setSourceHashCategory(selectedCategory);
                 imageSelectionPane.updateAdvice(
                         selectedCategory, buildCurrentConfigForAdvice());
                 centerContent = imageSelectionPane;
@@ -1108,6 +1109,7 @@ public class ExportWizard {
         currentTask.setStripImageExtension(imageSelectionPane.isStripImageExtension(),
                 project == null ? null
                         : project.getImageList().stream().map(e -> e.getImageName()).toList());
+        currentTask.setHashSources(imageSelectionPane.isHashSourceFiles());
         var progressBar = activeProgressBar();
         var statusLabel = activeStatusLabel();
 

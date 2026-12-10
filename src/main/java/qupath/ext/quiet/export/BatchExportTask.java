@@ -54,6 +54,11 @@ public class BatchExportTask extends Task<ExportResult> {
     private List<String> projectImageNames;
     private final boolean channelsConsistent;
 
+    private boolean hashSources;
+    private final double viewerGamma;
+    private final long startMillis = System.currentTimeMillis();
+    private final List<ExportManifest.Entry> manifestEntries = new ArrayList<>();
+
     /** Effective config after optional GLOBAL_MATCHED pre-scan. */
     private RenderedExportConfig effectiveConfig;
 
@@ -191,6 +196,17 @@ public class BatchExportTask extends Task<ExportResult> {
         this.filenamePrefix = filenamePrefix != null ? filenamePrefix : "";
         this.filenameSuffix = filenameSuffix != null ? filenameSuffix : "";
         this.channelsConsistent = channelsConsistent;
+        this.viewerGamma = ExportRecorder.readViewerGamma();
+    }
+
+    /**
+     * Record the SHA-256 of each local source file in the export manifest (Rendered and
+     * Panel exports). Must be set before the task starts.
+     *
+     * @param hash true to hash every source file once
+     */
+    public void setHashSources(boolean hash) {
+        this.hashSources = hash;
     }
 
     /**
@@ -320,6 +336,11 @@ public class BatchExportTask extends Task<ExportResult> {
                 }
                 succeeded++;
 
+                if (category == ExportCategory.RENDERED) {
+                    updateMessage(String.format("Recording %d of %d: %s", i + 1, total, entryName));
+                    recordRendered(imageData, entryName, entry.getImageName(), i);
+                }
+
                 // Track channel info for metadata sidecar
                 trackChannelGroup(channelGroups, imageData, entryName, matchedSettings.get(i));
                 if (firstCalibration == null) {
@@ -386,10 +407,17 @@ public class BatchExportTask extends Task<ExportResult> {
             updateMessage("Panel export complete");
             // Write the provenance sidecar next to the composed figure so the
             // figure can be traced back to its inputs and recipe.
+            manifestEntries.addAll(result.getManifestEntries());
+            File figureDir = result.getOutputFile() == null ? null
+                    : result.getOutputFile().getParentFile();
+            writeManifest(figureDir);
             ExportMetadataWriter.writePanelInfo(panelConfig, entries,
                     result.getOutputFile(), result.getFigureWidth(),
                     result.getFigureHeight(), result.getComposedCells(),
-                    result.getSkipped(), result.getRecordLines());
+                    result.getSkipped(), result.getRecordLines(),
+                    methodsLines(() -> MethodsText.forPanel(panelConfig,
+                            result.getManifestEntries(), methodsContext(),
+                            result.getCommonScale())));
             // Record the panel export as a workflow step on every source image.
             if (workflowScript != null && !entries.isEmpty()) {
                 addPanelWorkflowStep();
@@ -433,13 +461,30 @@ public class BatchExportTask extends Task<ExportResult> {
         }
     }
 
-    private void exportRendered(ImageData<BufferedImage> imageData, String entryName,
-                                int panelIndex) throws Exception {
+    /** The configuration image {@code index} is rendered with. */
+    private RenderedExportConfig renderConfigFor(int index) {
         var config = effectiveConfig != null ? effectiveConfig : renderedConfig;
-        var matched = matchedSettings.get(panelIndex);
+        var matched = matchedSettings.get(index);
         if (matched != null && matched != config.getCapturedDisplaySettings()) {
             config = RenderedExportConfig.Builder.from(config).capturedDisplaySettings(matched).build();
         }
+        return config;
+    }
+
+    /** Add the manifest entries of one rendered image; failures are logged, never thrown. */
+    private void recordRendered(ImageData<BufferedImage> imageData, String entryName,
+                                String imageName, int index) {
+        try {
+            manifestEntries.addAll(ExportRecorder.renderedEntries(imageData,
+                    renderConfigFor(index), entryName, imageName, viewerGamma, true, startMillis));
+        } catch (Exception e) {
+            logger.warn("Could not record {} for the export manifest: {}", entryName, e.getMessage());
+        }
+    }
+
+    private void exportRendered(ImageData<BufferedImage> imageData, String entryName,
+                                int panelIndex) throws Exception {
+        var config = renderConfigFor(panelIndex);
 
         // Split-channel dispatch
         if (config.splitChannel().enabled()) {
@@ -550,12 +595,18 @@ public class BatchExportTask extends Task<ExportResult> {
                 case MASK -> ExportMetadataWriter.writeMaskLegend(
                         maskConfig, firstCalibration,
                         maskConfig.getDownsample(), outputDirectory);
-                case RENDERED -> ExportMetadataWriter.writeExportInfo(
-                        List.copyOf(channelGroups.values()),
-                        renderedConfig.getDownsample(), category,
-                        effectiveConfig != null ? effectiveConfig : renderedConfig,
-                        null, outputDirectory,
-                        channelsConsistent);
+                case RENDERED -> {
+                    var config = effectiveConfig != null ? effectiveConfig : renderedConfig;
+                    boolean manifest = writeManifest(outputDirectory);
+                    ExportMetadataWriter.writeExportInfo(
+                            List.copyOf(channelGroups.values()),
+                            renderedConfig.getDownsample(), category, config,
+                            null, outputDirectory,
+                            channelsConsistent,
+                            ExportMetadataWriter.scalingLines(config, viewerGamma, manifest),
+                            methodsLines(() -> MethodsText.forRendered(config,
+                                    manifestEntries, methodsContext())));
+                }
                 case RAW -> ExportMetadataWriter.writeExportInfo(
                         List.copyOf(channelGroups.values()),
                         rawConfig.getDownsample(), category,
@@ -577,6 +628,46 @@ public class BatchExportTask extends Task<ExportResult> {
             }
         } catch (Exception e) {
             logger.warn("Failed to write metadata sidecar file: {}", e.getMessage());
+        }
+    }
+
+    /** Versions and viewer gamma for the methods text. */
+    private MethodsText.Context methodsContext() {
+        return new MethodsText.Context(qupath.lib.common.GeneralTools.getVersion(),
+                qupath.ext.quiet.QuietExtension.QUIET_VERSION, viewerGamma);
+    }
+
+    /** The methods block, or nothing if it cannot be built. */
+    private static List<String> methodsLines(java.util.function.Supplier<List<String>> builder) {
+        try {
+            return builder.get();
+        } catch (Exception e) {
+            logger.warn("Could not write the suggested methods text: {}", e.getMessage());
+            return List.of();
+        }
+    }
+
+    /**
+     * Write export_manifest.csv in {@code dir}, hashing the sources first when asked.
+     *
+     * @return true if the manifest was written
+     */
+    private boolean writeManifest(File dir) {
+        if (dir == null || manifestEntries.isEmpty()) {
+            return false;
+        }
+        try {
+            Map<String, String> hashes = Map.of();
+            if (hashSources) {
+                hashes = ExportManifest.hashSources(manifestEntries, this::updateMessage,
+                        this::isCancelled);
+            }
+            updateMessage("Writing " + ExportManifest.FILE_NAME);
+            ExportManifest.write(new File(dir, ExportManifest.FILE_NAME), manifestEntries, hashes);
+            return true;
+        } catch (Exception e) {
+            logger.warn("Failed to write the export manifest: {}", e.getMessage());
+            return false;
         }
     }
 

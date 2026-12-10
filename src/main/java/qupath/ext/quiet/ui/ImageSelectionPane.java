@@ -101,6 +101,9 @@ public class ImageSelectionPane extends VBox {
     private Label filenamePreviewLabel;
     private CheckBox addToWorkflowCheck;
     private CheckBox exportGeoJsonCheck;
+    private CheckBox hashSourcesCheck;
+    private boolean hashAvailable;
+    private boolean simpleMode = true;
 
     // Containers promoted for simple mode toggling
     private HBox prefixSuffixRow;
@@ -254,6 +257,14 @@ public class ImageSelectionPane extends VBox {
         exportGeoJsonCheck.setSelected(QuietPreferences.isExportGeoJson());
         exportGeoJsonCheck.setTooltip(createTooltip("tooltip.step3.exportGeoJson"));
 
+        // Source checksum for the export manifest (Advanced, Rendered and Panel only)
+        hashSourcesCheck = new CheckBox(resources.getString("step3.label.hashSources"));
+        hashSourcesCheck.setSelected(QuietPreferences.isHashSourceFiles());
+        hashSourcesCheck.setTooltip(createTooltip("tooltip.step3.hashSources"));
+        hashSourcesCheck.selectedProperty().addListener(
+                (obs, o, n) -> QuietPreferences.setHashSourceFiles(n));
+        updateHashVisibility();
+
         // Publication advice
         advicePane = new PublicationAdvicePane();
 
@@ -295,6 +306,7 @@ public class ImageSelectionPane extends VBox {
                 scriptBox,
                 addToWorkflowCheck,
                 exportGeoJsonCheck,
+                hashSourcesCheck,
                 adviceButton,
                 progressBar,
                 statusLabel
@@ -546,6 +558,33 @@ public class ImageSelectionPane extends VBox {
         return exportGeoJsonCheck.isSelected();
     }
 
+    /**
+     * @return true when the source-checksum box is shown and ticked
+     */
+    public boolean isHashSourceFiles() {
+        return hashSourcesCheck.isVisible() && hashSourcesCheck.isSelected();
+    }
+
+    /**
+     * Show the source-checksum box only for categories that write an export manifest.
+     *
+     * @param category the selected export category
+     */
+    public void setSourceHashCategory(ExportCategory category) {
+        hashAvailable = category == ExportCategory.RENDERED
+                || category == ExportCategory.PANEL;
+        updateHashVisibility();
+    }
+
+    private void updateHashVisibility() {
+        if (hashSourcesCheck == null) {
+            return;
+        }
+        boolean show = hashAvailable && !simpleMode;
+        hashSourcesCheck.setVisible(show);
+        hashSourcesCheck.setManaged(show);
+    }
+
     public ProgressBar getProgressBar() {
         return progressBar;
     }
@@ -722,6 +761,8 @@ public class ImageSelectionPane extends VBox {
             addToWorkflowCheck.setManaged(true);
             exportGeoJsonCheck.setVisible(false);
             exportGeoJsonCheck.setManaged(false);
+            hashAvailable = true;
+            updateHashVisibility();
             adviceButton.setVisible(false);
             adviceButton.setManaged(false);
             buildFacetCache();
@@ -871,6 +912,8 @@ public class ImageSelectionPane extends VBox {
      * whatever the simple/advanced toggle says.
      */
     public void setSimpleMode(boolean simple) {
+        simpleMode = simple;
+        updateHashVisibility();
         if (panelMode) {
             // Panel mode hides these controls outright; do not let the
             // advanced-mode toggle resurrect them.

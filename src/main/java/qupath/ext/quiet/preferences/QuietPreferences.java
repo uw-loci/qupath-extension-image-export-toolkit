@@ -28,6 +28,9 @@ public class QuietPreferences {
     private static final BooleanProperty exportGeoJson =
             PathPrefs.createPersistentPreference(PREFIX + "exportGeoJson", false);
 
+    private static final BooleanProperty hashSourceFiles =
+            PathPrefs.createPersistentPreference(PREFIX + "hashSourceFiles", false);
+
     private static final BooleanProperty simpleMode =
             PathPrefs.createPersistentPreference(PREFIX + "simpleMode", true);
 
@@ -509,6 +512,10 @@ public class QuietPreferences {
     public static BooleanProperty exportGeoJsonProperty() { return exportGeoJson; }
     public static boolean isExportGeoJson() { return exportGeoJson.get(); }
     public static void setExportGeoJson(boolean value) { exportGeoJson.set(value); }
+
+    public static BooleanProperty hashSourceFilesProperty() { return hashSourceFiles; }
+    public static boolean isHashSourceFiles() { return hashSourceFiles.get(); }
+    public static void setHashSourceFiles(boolean value) { hashSourceFiles.set(value); }
 
     public static BooleanProperty simpleModeProperty() { return simpleMode; }
     public static boolean isSimpleMode() { return simpleMode.get(); }

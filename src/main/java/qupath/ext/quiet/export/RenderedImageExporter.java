@@ -26,7 +26,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.stream.Collectors;
 
 import org.jfree.svg.SVGGraphics2D;
@@ -40,7 +39,6 @@ import qupath.lib.classifiers.pixel.PixelClassifier;
 import qupath.lib.color.ColorDeconvolutionStains;
 import qupath.lib.color.ColorMaps;
 import qupath.lib.color.StainVector;
-import qupath.lib.common.GeneralTools;
 import qupath.lib.display.ChannelDisplayInfo;
 import qupath.lib.display.ChannelDisplayMode;
 import qupath.lib.display.DirectServerChannelInfo;
@@ -259,22 +257,8 @@ public class RenderedImageExporter {
                                            int panelIndex) throws IOException {
 
         ImageServer<BufferedImage> baseServer = imageData.getServer();
-        int serverW = baseServer.getWidth();
-        int serverH = baseServer.getHeight();
-
-        // Collect annotations and filter by classification
-        Collection<PathObject> annotations = imageData.getHierarchy()
-                .getAnnotationObjects().stream()
-                .map(p -> (PathObject) p)
-                .toList();
-
-        var selectedClasses = config.getSelectedClassifications();
-        if (selectedClasses != null) {
-            var wanted = ClassNames.predicate(selectedClasses);
-            annotations = annotations.stream().filter(wanted).toList();
-        }
-
-        if (annotations.isEmpty()) {
+        List<AnnotationRegions.Region> regions = AnnotationRegions.list(imageData, config);
+        if (regions.isEmpty()) {
             logger.warn("No matching annotations found for: {}", entryName);
             return 0;
         }
@@ -299,51 +283,19 @@ public class RenderedImageExporter {
                 mapLayer = mapSource.open(imageData);
             }
 
-            // Per-class index counters for filename suffixes
-            Map<String, AtomicInteger> classCounters = new LinkedHashMap<>();
-            int padding = config.getPaddingPixels();
             int exported = 0;
             int annotationIndex = 0;
 
-            for (PathObject annotation : annotations) {
-                ROI roi = annotation.getROI();
-                if (roi == null) continue;
-
-                int x = (int) roi.getBoundsX();
-                int y = (int) roi.getBoundsY();
-                int w = (int) Math.ceil(roi.getBoundsWidth());
-                int h = (int) Math.ceil(roi.getBoundsHeight());
-
-                // Apply padding
-                if (padding > 0) {
-                    x -= padding;
-                    y -= padding;
-                    w += 2 * padding;
-                    h += 2 * padding;
-                }
-
-                // Clamp to image bounds
-                x = Math.max(0, x);
-                y = Math.max(0, y);
-                w = Math.min(w, serverW - x);
-                h = Math.min(h, serverH - y);
-
-                if (w <= 0 || h <= 0) continue;
+            for (var region : regions) {
+                int x = region.x();
+                int y = region.y();
+                int w = region.width();
+                int h = region.height();
 
                 try {
                     String panelLabel = resolvePanelLabel(config, panelIndex + annotationIndex);
 
-                    // Build classification-based filename suffix
-                    PathClass pc = annotation.getPathClass();
-                    String className = (pc == null || pc == PathClass.NULL_CLASS)
-                            ? "Unclassified" : pc.toString();
-                    String safeName = GeneralTools.stripInvalidFilenameChars(className);
-                    if (safeName == null || safeName.isBlank()) safeName = "Unknown";
-
-                    int idx = classCounters.computeIfAbsent(safeName,
-                            k -> new AtomicInteger(0)).getAndIncrement();
-                    String suffix = "_" + safeName + "_" + idx;
-
+                    String suffix = region.suffix();
                     String filename = config.buildOutputFilename(entryName, suffix);
                     File outputFile = new File(config.getOutputDirectory(), filename);
 
