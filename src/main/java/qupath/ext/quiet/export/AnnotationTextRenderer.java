@@ -17,9 +17,10 @@ import qupath.lib.objects.PathObject;
 import qupath.lib.regions.ImageRegion;
 
 /**
- * Draws the annotations of one class as their names only, centered on each annotation's
- * bounding box, in the readable-text style (Text background and Text color). The generated
- * scripts carry a copy, {@code quietDrawAnnotationText}.
+ * Draws object names in the readable-text style (Text background and Text color): the
+ * annotations of one class as their names only, centered on each annotation's bounding box,
+ * and, for Show names, every drawn object's name above it. The generated scripts carry a copy,
+ * {@code quietDrawAnnotationText} and {@code quietDrawObjectNames}.
  */
 public final class AnnotationTextRenderer {
 
@@ -101,6 +102,69 @@ public final class AnnotationTextRenderer {
         return drawn;
     }
 
+    /** Space in pixels between an object's top and the box of its name. */
+    static final int NAME_GAP = 2;
+
+    /**
+     * Draw the name of every drawn object that has one, just above the middle of its bounding
+     * box, keeping its shape. Detection names are drawn only at full resolution (downsample 1
+     * or less), as QuPath's viewer shows them only then. Annotations drawn as text and hidden
+     * classes are left out.
+     *
+     * @param text          the annotation text setting: its class is left out, its size is used
+     * @param hiddenClasses classes not drawn as objects
+     * @param annotations   true if annotations are drawn
+     * @param detections    true if detections are drawn
+     * @return the number of names drawn
+     */
+    public static int drawNames(Graphics2D g2d, ImageData<BufferedImage> imageData,
+                                RenderedExportConfig.AnnotationTextConfig text, List<String> hiddenClasses,
+                                boolean annotations, boolean detections,
+                                int x, int y, int w, int h, int outW, int outH, double downsample,
+                                Color fixedText, TextBackground background, TextRenderUtils.Backdrop backdrop) {
+        if (imageData == null) {
+            return 0;
+        }
+        var asText = drawnAsText(text);
+        Predicate<PathObject> hidden = hiddenClasses == null || hiddenClasses.isEmpty()
+                ? o -> false : ClassNames.predicate(hiddenClasses);
+        var region = ImageRegion.createInstance(x, y, w, h, 0, 0);
+        var hierarchy = imageData.getHierarchy();
+        var named = new java.util.ArrayList<PathObject>();
+        if (annotations) {
+            named.addAll(sortedNamed(hierarchy.getAnnotationsForRegion(region, null)));
+        }
+        if (detections && downsample <= 1.0) {
+            named.addAll(sortedNamed(hierarchy.getAllDetectionsForRegion(region, null)));
+        }
+        int size = fontSize(text == null ? 0 : text.fontSize(), outW, outH);
+        int drawn = 0;
+        for (PathObject o : named) {
+            if (asText.test(o) || (o.isAnnotation() && hidden.test(o))) {
+                continue;
+            }
+            var roi = o.getROI();
+            double cx = (roi.getBoundsX() + roi.getBoundsWidth() / 2.0 - x) / downsample;
+            double top = (roi.getBoundsY() - y) / downsample;
+            double bottom = (roi.getBoundsY() + roi.getBoundsHeight() - y) / downsample;
+            if (cx < 0 || cx >= outW || top >= outH || bottom < 0) {
+                continue;
+            }
+            drawText(g2d, o.getName(), cx, top, true, size, outW, outH, fixedText, background, backdrop);
+            drawn++;
+        }
+        return drawn;
+    }
+
+    /** Objects with a ROI and a name, in QuPath's fixed object order. */
+    private static List<PathObject> sortedNamed(java.util.Collection<PathObject> objects) {
+        return objects.stream()
+                .filter(PathObject::hasROI)
+                .filter(o -> o.getName() != null && !o.getName().isBlank())
+                .sorted(DefaultPathObjectComparator.getInstance())
+                .toList();
+    }
+
     /**
      * Draw one line of plain text centered on a point, moved inward where it would cross the
      * image edge.
@@ -112,6 +176,19 @@ public final class AnnotationTextRenderer {
     static void drawCentered(Graphics2D g2d, String text, double cx, double cy, int fontSize,
                              int outW, int outH, Color fixedText, TextBackground background,
                              TextRenderUtils.Backdrop backdrop) {
+        drawText(g2d, text, cx, cy, false, fontSize, outW, outH, fixedText, background, backdrop);
+    }
+
+    /**
+     * Draw one line of plain text centered horizontally on {@code cx}, either centered
+     * vertically on {@code y} or with its box ending {@link #NAME_GAP} above {@code y}, moved
+     * inward where it would cross the image edge.
+     *
+     * @param above true to place the text above {@code y}
+     */
+    private static void drawText(Graphics2D g2d, String text, double cx, double y, boolean above,
+                                 int fontSize, int outW, int outH, Color fixedText,
+                                 TextBackground background, TextRenderUtils.Backdrop backdrop) {
         Composite savedComposite = g2d.getComposite();
         Object savedAA = g2d.getRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING);
         Font savedFont = g2d.getFont();
@@ -127,7 +204,9 @@ public final class AnnotationTextRenderer {
             int descent = fm.getDescent();
             int pad = TextRenderUtils.boxPad(fontSize);
             int textX = (int) Math.round(cx - textWidth / 2.0);
-            int textY = (int) Math.round(cy + (ascent - descent) / 2.0);
+            int textY = above
+                    ? (int) Math.round(y) - NAME_GAP - pad - descent
+                    : (int) Math.round(y + (ascent - descent) / 2.0);
             textX = Math.max(pad, Math.min(textX, outW - pad - textWidth));
             textY = Math.max(ascent + pad, Math.min(textY, outH - pad - descent));
             int boxX = textX - pad;

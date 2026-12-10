@@ -214,7 +214,7 @@ Produce **publication-ready figures** -- the image as it looks in QuPath, with y
 |--------|-------------|
 | **None** (default) | Export the base image with no overlay source; objects, scale bar and labels can still be added. The **Render Mode** dropdown is ringed in blue until you open it, as a reminder that this is where overlays are chosen |
 | **Classifier Overlay** | Render a pixel classifier's output on top of the image at configurable opacity |
-| **Object Overlay** | Render annotation and/or detection objects with fill and outline options; arrows keep their heads, and one class of annotations can be drawn as words (see *Arrows and Words on the Image*) |
+| **Object Overlay** | Render annotation and/or detection objects with fill and outline options; arrows keep their heads, object names can be shown, and one class of annotations can be drawn as words (see *Arrows and Words on the Image*) |
 | **Density / Map Overlay** | Color a map with a colormap (Viridis, Magma, etc.) and draw it over the image: a density map saved in the project, or a map file per image written by another tool (density, probability or measurement maps). One color range can be shared by every image (see below) |
 | **Export Region** | Export the whole image or one image per annotation (see below) |
 | **Overlay Opacity** | How much a classifier or map overlay covers the image, 0 to 1 (default 0.5) |
@@ -486,11 +486,11 @@ A **live preview** below the template field resolves the template against the cu
 | Option | Values |
 |--------|--------|
 | **Draw as text only** | The class whose annotations are drawn as text; **(none)** (default) draws every annotation as before |
-| **Text size** | Font size in pixels; Auto uses the info label's size for the image |
+| **Text size** | Font size in pixels, for this text and for **Show names**; Auto uses the info label's size for the image |
 
 Each name is centered on the middle of its annotation's bounding box and moved inward if it would cross the image edge. The text follows **Text background** and **Text color** (see *Readable Text and Legends*), so on a busy area it gets a box. Annotations of that class without a name are left out, and the class gets no row in the object legend. The text is drawn whether or not annotations are included, on every image of a batch where such annotations exist, in each Panel / Montage cell, as real text in SVG, and by the generated script (a copy of QuIET's drawing code, checked by a test). `export_info.txt` records the class and size. With **Export Region** set to one image per annotation, untick the label class in the region's class list, or each word becomes an exported region of its own.
 
-**Show names** (the checkbox above) passes QuPath's *show names* option to its object painter, but that painter does not draw names, so the checkbox currently changes nothing in the exported image. Use **Draw as text only** to put names on an image.
+**Names with their objects.** **Show names** (Object Overlays, Advanced mode, off by default) draws each drawn object's name, as set in QuPath (not its class), centered just above the object's bounding box; the object keeps its outline. Detection names are drawn only at full resolution (downsample 1), as QuPath's viewer shows them only when zoomed in, so a downsampled export of thousands of named cells is not buried in text. The names follow **Text background**, **Text color** and **Text size**, are real text in SVG, appear in Panel / Montage cells, and are drawn by the generated script. Annotations drawn as text only are not named twice. Up to version 1.5.1 this checkbox changed nothing in the exported image; an export with it ticked now shows the names.
 
 </details>
 

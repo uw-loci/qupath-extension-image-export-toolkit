@@ -330,6 +330,7 @@ class RenderedScriptGenerator {
         }
         appendLine(sb, "        includeAnnotations: includeAnnotations, includeDetections: includeDetections,");
         appendLine(sb, "        annotationTextClass: annotationTextClass, annotationTextFontSize: annotationTextFontSize,");
+        appendLine(sb, "        showNames: showNames,");
         appendLine(sb, "        fillAnnotations: fillAnnotations]");
         appendLine(sb, "");
     }

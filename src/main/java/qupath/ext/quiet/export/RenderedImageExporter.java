@@ -565,8 +565,8 @@ public class RenderedImageExporter {
     }
 
     /**
-     * Draw the text elements in their fixed order: annotation text, scale bar, map scale,
-     * panel label, channel and object legend, info label.
+     * Draw the text elements in their fixed order: annotation text, object names, scale bar,
+     * map scale, panel label, channel and object legend, info label.
      *
      * @param x            region left, full-resolution pixels
      * @param y            region top
@@ -584,6 +584,12 @@ public class RenderedImageExporter {
                                          boolean objectsDrawn) throws IOException {
         AnnotationTextRenderer.draw(g2d, imageData, config.annotationText(), x, y, w, h, outW, outH,
                 downsample, config.textStyle().colorOrNull(), config.textStyle().background(), backdrop);
+        if (config.overlays().showNames() && objectsDrawn) {
+            AnnotationTextRenderer.drawNames(g2d, imageData, config.annotationText(),
+                    config.getHiddenAnnotationClasses(), config.overlays().includeAnnotations(),
+                    config.overlays().includeDetections(), x, y, w, h, outW, outH, downsample,
+                    config.textStyle().colorOrNull(), config.textStyle().background(), backdrop);
+        }
         maybeDrawScaleBar(g2d, imageData, config, outW, outH, downsample, backdrop);
         LegendContent legend = legendContent(imageData, mapLayer, config,
                 x, y, w, h, downsample, objectsDrawn);
