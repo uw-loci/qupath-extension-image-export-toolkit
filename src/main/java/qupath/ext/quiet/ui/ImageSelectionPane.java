@@ -49,6 +49,7 @@ import qupath.ext.quiet.advice.ImageContext;
 import qupath.ext.quiet.advice.ImageContextReader;
 import qupath.ext.quiet.advice.PublicationAdviceChecker;
 import qupath.ext.quiet.export.ExportCategory;
+import qupath.ext.quiet.export.ExportManifest;
 import qupath.ext.quiet.export.ImageNames;
 import qupath.ext.quiet.export.RenderedExportConfig;
 import qupath.ext.quiet.export.RepresentativeRanking;
@@ -577,10 +578,11 @@ public class ImageSelectionPane extends VBox {
     }
 
     /**
-     * @return true when the source-checksum box is shown and ticked
+     * @return true when the category writes a manifest and the source-checksum box is ticked
      */
     public boolean isHashSourceFiles() {
-        return hashSourcesCheck.isVisible() && hashSourcesCheck.isSelected();
+        return ExportManifest.hashSourcesApplies(
+                hashAvailable, simpleMode, hashSourcesCheck.isSelected());
     }
 
     /**

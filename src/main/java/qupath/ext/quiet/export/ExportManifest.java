@@ -357,4 +357,17 @@ public final class ExportManifest {
         }
         return hashes;
     }
+
+    /**
+     * Whether source files are hashed for an export. Simple mode hides the box but keeps
+     * its value, as for every other Advanced control.
+     *
+     * @param available  true for a category that writes an export manifest
+     * @param simpleMode true when the wizard is in Simple mode
+     * @param ticked     the state of the source-checksum box
+     * @return true when the checksums are recorded
+     */
+    public static boolean hashSourcesApplies(boolean available, boolean simpleMode, boolean ticked) {
+        return available && ticked;
+    }
 }
