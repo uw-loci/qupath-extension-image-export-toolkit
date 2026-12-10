@@ -74,6 +74,12 @@ public class QuietPreferences {
     private static final BooleanProperty renderedShowNames =
             PathPrefs.createPersistentPreference(PREFIX + "rendered.showNames", false);
 
+    private static final StringProperty renderedAnnotationTextClass =
+            PathPrefs.createPersistentPreference(PREFIX + "rendered.annotationTextClass", "");
+
+    private static final IntegerProperty renderedAnnotationTextFontSize =
+            PathPrefs.createPersistentPreference(PREFIX + "rendered.annotationTextFontSize", 0);
+
     private static final StringProperty renderedDisplayMode =
             PathPrefs.createPersistentPreference(PREFIX + "rendered.displayMode", "PER_IMAGE_SAVED");
 
@@ -577,6 +583,14 @@ public class QuietPreferences {
     public static BooleanProperty renderedShowNamesProperty() { return renderedShowNames; }
     public static boolean isRenderedShowNames() { return renderedShowNames.get(); }
     public static void setRenderedShowNames(boolean value) { renderedShowNames.set(value); }
+
+    public static StringProperty renderedAnnotationTextClassProperty() { return renderedAnnotationTextClass; }
+    public static String getRenderedAnnotationTextClass() { return renderedAnnotationTextClass.get(); }
+    public static void setRenderedAnnotationTextClass(String value) { renderedAnnotationTextClass.set(value != null ? value : ""); }
+
+    public static IntegerProperty renderedAnnotationTextFontSizeProperty() { return renderedAnnotationTextFontSize; }
+    public static int getRenderedAnnotationTextFontSize() { return renderedAnnotationTextFontSize.get(); }
+    public static void setRenderedAnnotationTextFontSize(int value) { renderedAnnotationTextFontSize.set(value); }
 
     public static StringProperty renderedDisplayModeProperty() { return renderedDisplayMode; }
     public static String getRenderedDisplayMode() { return renderedDisplayMode.get(); }
@@ -1108,6 +1122,8 @@ public class QuietPreferences {
                 map.put(PREFIX + "rendered.includeDetections", renderedIncludeDetections);
                 map.put(PREFIX + "rendered.fillAnnotations", renderedFillAnnotations);
                 map.put(PREFIX + "rendered.showNames", renderedShowNames);
+                map.put(PREFIX + "rendered.annotationTextClass", renderedAnnotationTextClass);
+                map.put(PREFIX + "rendered.annotationTextFontSize", renderedAnnotationTextFontSize);
                 map.put(PREFIX + "rendered.displayMode", renderedDisplayMode);
                 map.put(PREFIX + "rendered.displayPresetName", renderedDisplayPresetName);
                 map.put(PREFIX + "rendered.showScaleBar", renderedShowScaleBar);
@@ -1222,6 +1238,24 @@ public class QuietPreferences {
         return recipeKeysFor(category).keySet();
     }
 
+    /** Recipe keys added after recipes first shipped, with the value an older recipe means. */
+    private static final java.util.Map<String, String> RECIPE_DEFAULTS_WHEN_ABSENT = java.util.Map.of(
+            PREFIX + "rendered.annotationTextClass", "",
+            PREFIX + "rendered.annotationTextFontSize", "0");
+
+    /**
+     * A recipe snapshot with the defaults filled in for settings it predates, so an older
+     * recipe turns a newer setting off instead of keeping the current value.
+     *
+     * @param snapshot the recipe key/value snapshot
+     * @return a copy with the missing newer keys at their defaults
+     */
+    public static java.util.Map<String, String> withRecipeDefaults(java.util.Map<String, String> snapshot) {
+        var filled = new java.util.LinkedHashMap<String, String>(snapshot);
+        RECIPE_DEFAULTS_WHEN_ABSENT.forEach(filled::putIfAbsent);
+        return filled;
+    }
+
     /**
      * Capture the current single-image preference values for a category as a
      * flat string map suitable for {@link qupath.ext.quiet.export.ExportRecipe}.
@@ -1254,6 +1288,7 @@ public class QuietPreferences {
         if (snapshot == null) {
             return;
         }
+        snapshot = withRecipeDefaults(snapshot);
         for (var entry : recipeKeysFor(category).entrySet()) {
             String raw = snapshot.get(entry.getKey());
             if (raw == null) {

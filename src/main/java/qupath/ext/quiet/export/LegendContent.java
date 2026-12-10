@@ -73,6 +73,20 @@ public record LegendContent(List<LegendRenderer.Entry> channels,
                                                            int x, int y, int w, int h,
                                                            boolean annotations, boolean detections,
                                                            boolean fillAnnotations) {
+        return objectEntries(imageData, x, y, w, h, annotations, detections, fillAnnotations, o -> false);
+    }
+
+    /**
+     * As {@link #objectEntries(ImageData, int, int, int, int, boolean, boolean, boolean)},
+     * leaving out the objects that are not drawn as shapes.
+     *
+     * @param notDrawn objects to leave out, such as annotations drawn as text
+     */
+    public static List<LegendRenderer.Entry> objectEntries(ImageData<BufferedImage> imageData,
+                                                           int x, int y, int w, int h,
+                                                           boolean annotations, boolean detections,
+                                                           boolean fillAnnotations,
+                                                           java.util.function.Predicate<PathObject> notDrawn) {
         if (!annotations && !detections) {
             return List.of();
         }
@@ -82,7 +96,7 @@ public record LegendContent(List<LegendRenderer.Entry> channels,
         // key: "A" or "D", then the class name ("" when unclassified)
         Map<String, Group> groups = new LinkedHashMap<>();
         for (PathObject o : objects) {
-            if (!o.hasROI()) {
+            if (!o.hasROI() || notDrawn.test(o)) {
                 continue;
             }
             boolean annotation = o.isAnnotation();

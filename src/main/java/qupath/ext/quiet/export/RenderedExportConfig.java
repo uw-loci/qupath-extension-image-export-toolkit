@@ -255,6 +255,22 @@ public class RenderedExportConfig {
     ) {}
 
     /**
+     * Annotations drawn as their name only, at their location, instead of their shape.
+     *
+     * @param className the class whose annotations become text; blank for off
+     * @param fontSize  font size in pixels; 0 for auto (as the info label)
+     */
+    public record AnnotationTextConfig(String className, int fontSize) {
+        /** Off: no class chosen. */
+        public static final AnnotationTextConfig OFF = new AnnotationTextConfig("", 0);
+
+        /** True when a class is chosen. */
+        public boolean enabled() {
+            return className != null && !className.isBlank();
+        }
+    }
+
+    /**
      * Inset/zoom panel configuration.
      */
     public record InsetConfig(
@@ -316,6 +332,7 @@ public class RenderedExportConfig {
     private final SplitChannelConfig splitChannel;
     private final SplitStainsConfig splitStains;
     private final InsetConfig inset;
+    private final AnnotationTextConfig annotationText;
 
     // -----------------------------------------------------------------------
     //  Constructor (from Builder)
@@ -402,6 +419,9 @@ public class RenderedExportConfig {
                 builder.insetFrameColorHex,
                 builder.insetFrameWidth,
                 builder.insetConnectingLines);
+        this.annotationText = new AnnotationTextConfig(
+                builder.annotationTextClass != null ? builder.annotationTextClass.trim() : "",
+                Math.max(0, builder.annotationTextFontSize));
     }
 
     // -----------------------------------------------------------------------
@@ -577,6 +597,11 @@ public class RenderedExportConfig {
         return inset;
     }
 
+    /** Annotations drawn as their name only; {@link AnnotationTextConfig#OFF} by default. */
+    public AnnotationTextConfig annotationText() {
+        return annotationText;
+    }
+
     // -----------------------------------------------------------------------
     //  Computed helpers
     // -----------------------------------------------------------------------
@@ -722,7 +747,8 @@ public class RenderedExportConfig {
                     .infoLabel(config.infoLabel())
                     .splitChannel(config.splitChannel())
                     .splitStains(config.splitStains())
-                    .inset(config.inset());
+                    .inset(config.inset())
+                    .annotationText(config.annotationText());
         }
 
         // -- Core fields --
@@ -810,6 +836,10 @@ public class RenderedExportConfig {
         private String insetFrameColorHex = "#FFFF00";
         private int insetFrameWidth = 0;
         private boolean insetConnectingLines = true;
+
+        // -- Annotation text fields --
+        private String annotationTextClass = "";
+        private int annotationTextFontSize = 0;
 
         // =============================================================
         //  Core field setters
@@ -1282,6 +1312,29 @@ public class RenderedExportConfig {
             this.insetFrameColorHex = cfg.frameColorHex();
             this.insetFrameWidth = cfg.frameWidth();
             this.insetConnectingLines = cfg.connectingLines();
+            return this;
+        }
+
+        // =============================================================
+        //  Annotation text
+        // =============================================================
+
+        /** Class whose annotations are drawn as their name only; null or blank for off. */
+        public Builder annotationTextClass(String className) {
+            this.annotationTextClass = className != null ? className : "";
+            return this;
+        }
+
+        /** Font size of annotation text in pixels; 0 for auto. */
+        public Builder annotationTextFontSize(int size) {
+            this.annotationTextFontSize = size;
+            return this;
+        }
+
+        /** Sets the annotation text fields from a sub-config record. */
+        public Builder annotationText(AnnotationTextConfig cfg) {
+            this.annotationTextClass = cfg.className();
+            this.annotationTextFontSize = cfg.fontSize();
             return this;
         }
 

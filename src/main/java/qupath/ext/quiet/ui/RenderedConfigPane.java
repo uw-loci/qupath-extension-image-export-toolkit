@@ -106,6 +106,10 @@ public class RenderedConfigPane extends VBox {
     private CheckBox includeDetectionsCheck;
     private CheckBox fillAnnotationsCheck;
     private CheckBox showNamesCheck;
+    private Label annotationTextClassLabel;
+    private ComboBox<String> annotationTextClassCombo;
+    private Label annotationTextFontSizeLabel;
+    private Spinner<Integer> annotationTextFontSizeSpinner;
     private CheckBox showScaleBarCheck;
     private ComboBox<ScaleBarRenderer.Position> scaleBarPositionCombo;
     private ColorPicker scaleBarColorPicker;
@@ -1030,8 +1034,61 @@ public class RenderedConfigPane extends VBox {
         grid.add(showNamesCheck, 0, row, 2, 1);
         row++;
 
+        annotationTextClassLabel = new Label(resources.getString("rendered.label.annotationTextClass"));
+        annotationTextClassCombo = new ComboBox<>();
+        annotationTextClassCombo.setMaxWidth(Double.MAX_VALUE);
+        annotationTextClassCombo.setOnShowing(e -> refreshAnnotationTextClasses());
+        grid.add(annotationTextClassLabel, 0, row);
+        grid.add(annotationTextClassCombo, 1, row);
+        row++;
+
+        annotationTextFontSizeLabel = new Label(resources.getString("rendered.label.annotationTextFontSize"));
+        var atFontSizeFactory = new SpinnerValueFactory.IntegerSpinnerValueFactory(0, 200, 0);
+        atFontSizeFactory.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(Integer value) {
+                if (value == null || value == 0)
+                    return resources.getString("rendered.scaleBar.fontSizeAuto");
+                return String.valueOf(value);
+            }
+            @Override
+            public Integer fromString(String string) {
+                try { return Integer.parseInt(string.trim()); }
+                catch (RuntimeException e) { return 0; }
+            }
+        });
+        annotationTextFontSizeSpinner = new Spinner<>(atFontSizeFactory);
+        annotationTextFontSizeSpinner.setEditable(true);
+        grid.add(annotationTextFontSizeLabel, 0, row);
+        grid.add(annotationTextFontSizeSpinner, 1, row);
+        row++;
+
         return SectionBuilder.createSection(
                 resources.getString("rendered.section.objectOverlays"), false, grid);
+    }
+
+    /** Fill the annotation text class list from QuPath's classes, keeping the current choice. */
+    private void refreshAnnotationTextClasses() {
+        String none = resources.getString("rendered.annotationText.none");
+        String current = annotationTextClassCombo.getValue();
+        var items = new ArrayList<String>();
+        items.add(none);
+        for (var pc : qupath.getAvailablePathClasses()) {
+            if (pc != null && pc != PathClass.NULL_CLASS) {
+                items.add(ClassNames.displayName(pc));
+            }
+        }
+        if (current != null && !items.contains(current)) {
+            items.add(current);
+        }
+        annotationTextClassCombo.getItems().setAll(items);
+        annotationTextClassCombo.setValue(current != null ? current : none);
+    }
+
+    /** The chosen annotation text class, or "" for none. */
+    private String annotationTextClass() {
+        String value = annotationTextClassCombo.getValue();
+        return value == null || value.equals(resources.getString("rendered.annotationText.none")) ? "" : value;
     }
 
     private TitledPane buildScaleBarSection() {
@@ -2045,6 +2102,10 @@ public class RenderedConfigPane extends VBox {
         setVisibleManaged(resolutionModeLabel, true);
         setVisibleManaged(fillAnnotationsCheck, true);
         setVisibleManaged(showNamesCheck, true);
+        setVisibleManaged(annotationTextClassLabel, true);
+        setVisibleManaged(annotationTextClassCombo, true);
+        setVisibleManaged(annotationTextFontSizeLabel, true);
+        setVisibleManaged(annotationTextFontSizeSpinner, true);
         setVisibleManaged(showChannelLegendCheck, true);
         setVisibleManaged(showObjectLegendCheck, true);
         setVisibleManaged(legendPositionLabel, true);
@@ -2139,6 +2200,11 @@ public class RenderedConfigPane extends VBox {
         fillAnnotationsCheck.setManaged(false);
         showNamesCheck.setVisible(false);
         showNamesCheck.setManaged(false);
+        for (var node : new javafx.scene.Node[]{annotationTextClassLabel, annotationTextClassCombo,
+                annotationTextFontSizeLabel, annotationTextFontSizeSpinner}) {
+            node.setVisible(false);
+            node.setManaged(false);
+        }
         // Split channels section
         splitChannelSection.setVisible(false);
         splitChannelSection.setManaged(false);
@@ -2320,6 +2386,8 @@ public class RenderedConfigPane extends VBox {
         includeDetectionsCheck.setTooltip(createTooltip("tooltip.rendered.includeDetections"));
         fillAnnotationsCheck.setTooltip(createTooltip("tooltip.rendered.fillAnnotations"));
         showNamesCheck.setTooltip(createTooltip("tooltip.rendered.showNames"));
+        annotationTextClassCombo.setTooltip(createTooltip("tooltip.rendered.annotationTextClass"));
+        annotationTextFontSizeSpinner.setTooltip(createTooltip("tooltip.rendered.annotationTextFontSize"));
 
         // Scale bar controls + labels
         showScaleBarCheck.setTooltip(createTooltip("tooltip.rendered.showScaleBar"));
@@ -2559,6 +2627,12 @@ public class RenderedConfigPane extends VBox {
         includeDetectionsCheck.setSelected(QuietPreferences.isRenderedIncludeDetections());
         fillAnnotationsCheck.setSelected(QuietPreferences.isRenderedFillAnnotations());
         showNamesCheck.setSelected(QuietPreferences.isRenderedShowNames());
+        String savedTextClass = QuietPreferences.getRenderedAnnotationTextClass();
+        annotationTextClassCombo.setValue(savedTextClass == null || savedTextClass.isBlank()
+                ? resources.getString("rendered.annotationText.none") : savedTextClass);
+        refreshAnnotationTextClasses();
+        annotationTextFontSizeSpinner.getValueFactory().setValue(
+                Math.max(0, QuietPreferences.getRenderedAnnotationTextFontSize()));
 
         showScaleBarCheck.setSelected(QuietPreferences.isRenderedShowScaleBar());
         try {
@@ -2733,6 +2807,9 @@ public class RenderedConfigPane extends VBox {
         QuietPreferences.setRenderedIncludeDetections(includeDetectionsCheck.isSelected());
         QuietPreferences.setRenderedFillAnnotations(fillAnnotationsCheck.isSelected());
         QuietPreferences.setRenderedShowNames(showNamesCheck.isSelected());
+        QuietPreferences.setRenderedAnnotationTextClass(annotationTextClass());
+        QuietPreferences.setRenderedAnnotationTextFontSize(
+                annotationTextFontSizeSpinner.getValue() != null ? annotationTextFontSizeSpinner.getValue() : 0);
         QuietPreferences.setRenderedShowScaleBar(showScaleBarCheck.isSelected());
         var sbPos = scaleBarPositionCombo.getValue();
         if (sbPos != null) QuietPreferences.setRenderedScaleBarPosition(sbPos.name());
@@ -2867,6 +2944,9 @@ public class RenderedConfigPane extends VBox {
                 .includeDetections(includeDetectionsCheck.isSelected())
                 .fillAnnotations(fillAnnotationsCheck.isSelected())
                 .showNames(showNamesCheck.isSelected())
+                .annotationTextClass(annotationTextClass())
+                .annotationTextFontSize(annotationTextFontSizeSpinner.getValue() != null
+                        ? annotationTextFontSizeSpinner.getValue() : 0)
                 .showScaleBar(showScaleBarCheck.isSelected())
                 .scaleBarPosition(scaleBarPositionCombo.getValue() != null
                         ? scaleBarPositionCombo.getValue()
