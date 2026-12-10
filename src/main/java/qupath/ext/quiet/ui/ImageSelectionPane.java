@@ -681,12 +681,13 @@ public class ImageSelectionPane extends VBox {
                                      List<ProjectImageEntry<BufferedImage>> entries) {
         Thread worker = new Thread(() -> {
             var enriched = new ArrayList<ImageContext>();
+            var analyzer = new ImageContextReader.DisplayAnalyzer(config);
             for (int i = 0; i < contexts.size(); i++) {
                 ImageContext context = contexts.get(i);
                 try {
                     var imageData = entries.get(i).readImageData();
                     try {
-                        context = ImageContextReader.withDisplayAnalysis(context, imageData, config);
+                        context = analyzer.analyze(context, imageData);
                     } finally {
                         imageData.getServer().close();
                     }

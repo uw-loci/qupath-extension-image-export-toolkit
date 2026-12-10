@@ -26,10 +26,15 @@ class ImageContextReaderTest {
     @TempDir
     File tempDir;
 
-    /** Channel A varies, channel B is constant. */
+    /** Channel A varies, channel B is constant; both red. */
     private static WrappedBufferedImageServer twoChannel() {
-        var channels = List.of(ImageChannel.getInstance("A", 0xFF0000),
-                ImageChannel.getInstance("B", 0xFF0000));
+        return twoChannel(0xFF0000, 0xFF0000);
+    }
+
+    /** Channel A varies, channel B is constant, in the given colors. */
+    private static WrappedBufferedImageServer twoChannel(int colorA, int colorB) {
+        var channels = List.of(ImageChannel.getInstance("A", colorA),
+                ImageChannel.getInstance("B", colorB));
         var raster = Raster.createWritableRaster(
                 new BandedSampleModel(DataBuffer.TYPE_USHORT, 64, 64, 2), null);
         for (int y = 0; y < 64; y++) {
@@ -87,5 +92,20 @@ class ImageContextReaderTest {
         assertEquals(0.5, ctx.pixelSizeMicrons(), 1e-9);
         assertTrue(Double.isNaN(ctx.originalPixelSizeMicrons()));
         assertNotNull(PixelCalibration.getDefaultInstance());
+    }
+
+    @Test
+    void globalMatchedJudgesTheColorsOfTheFirstImageOfItsKind() {
+        var first = new ImageData<>(twoChannel(0xFF0000, 0x00FF00), ImageData.ImageType.FLUORESCENCE);
+        var second = new ImageData<>(twoChannel(0x00FF00, 0x00FF00), ImageData.ImageType.FLUORESCENCE);
+        var matched = new RenderedExportConfig.Builder().classifierName("t").outputDirectory(tempDir)
+                .displaySettingsMode(RenderedExportConfig.DisplaySettingsMode.GLOBAL_MATCHED).build();
+        var analyzer = new ImageContextReader.DisplayAnalyzer(matched);
+        analyzer.analyze(ImageContextReader.read("first", first), first);
+        var ctx = analyzer.analyze(ImageContextReader.read("second", second), second);
+        assertEquals(List.of(0xFF0000, 0x00FF00), ctx.visibleChannels().stream()
+                .map(c -> c.color() & 0xFFFFFF).toList(),
+                "the export draws the second image in the first image's colors");
+        assertEquals(List.of("B"), ctx.emptyVisibleChannels());
     }
 }

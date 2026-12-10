@@ -5,8 +5,11 @@ import java.awt.image.Raster;
 import java.util.ArrayList;
 import java.util.List;
 
+import qupath.ext.quiet.export.GlobalDisplayRangeScanner;
 import qupath.ext.quiet.export.RenderedExportConfig;
 import qupath.ext.quiet.export.RenderedImageExporter;
+import qupath.lib.display.ImageDisplay;
+import qupath.lib.display.settings.DisplaySettingUtils;
 import qupath.lib.images.ImageData;
 import qupath.lib.images.servers.ImageServer;
 import qupath.lib.regions.RegionRequest;
@@ -84,6 +87,62 @@ public final class ImageContextReader {
             return result.withEmptyVisibleChannels(findEmptyChannels(server, visible));
         } catch (Exception e) {
             return result;
+        }
+    }
+
+    /**
+     * Display analysis over the selected images in selection order, judging each image by
+     * the channels and colors its export will draw.
+     */
+    public static final class DisplayAnalyzer {
+
+        private final RenderedExportConfig config;
+        private final java.util.Map<String, RenderedExportConfig> matchedByKind =
+                new java.util.HashMap<>();
+
+        /**
+         * @param config the rendered export settings that decide what is drawn
+         */
+        public DisplayAnalyzer(RenderedExportConfig config) {
+            this.config = config;
+        }
+
+        /**
+         * The settings an image is drawn with. Global Matched settings are only computed at
+         * export time; the export then draws every image of a kind (pixel type and channel
+         * names) with the channels and colors of the first image of that kind.
+         */
+        private RenderedExportConfig configFor(ImageData<BufferedImage> imageData) {
+            if (config.getDisplaySettingsMode() != RenderedExportConfig.DisplaySettingsMode.GLOBAL_MATCHED
+                    || config.getCapturedDisplaySettings() != null) {
+                return config;
+            }
+            String kind = GlobalDisplayRangeScanner.kindOf(imageData.getServer().getMetadata());
+            return matchedByKind.computeIfAbsent(kind, k -> {
+                try {
+                    var display = ImageDisplay.create(imageData);
+                    return RenderedExportConfig.Builder.from(config)
+                            .capturedDisplaySettings(
+                                    DisplaySettingUtils.displayToSettings(display, "global_matched"))
+                            .build();
+                } catch (Exception e) {
+                    return RenderedExportConfig.Builder.from(config)
+                            .displaySettingsMode(RenderedExportConfig.DisplaySettingsMode.PER_IMAGE_SAVED)
+                            .build();
+                }
+            });
+        }
+
+        /**
+         * Add the drawn channels and the empty-looking ones to one image's context. Call it
+         * for the images in selection order, off the FX thread.
+         *
+         * @param context   the context from {@link #read}
+         * @param imageData the same image, opened
+         * @return the context with visible and empty channels
+         */
+        public ImageContext analyze(ImageContext context, ImageData<BufferedImage> imageData) {
+            return withDisplayAnalysis(context, imageData, configFor(imageData));
         }
     }
 

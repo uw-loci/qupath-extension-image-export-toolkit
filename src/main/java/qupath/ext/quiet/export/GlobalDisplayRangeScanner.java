@@ -132,7 +132,7 @@ public class GlobalDisplayRangeScanner {
      * @param metadata the image's metadata
      * @return e.g. {@code UINT8 [Red, Green, Blue]}
      */
-    static String kindOf(ImageServerMetadata metadata) {
+    public static String kindOf(ImageServerMetadata metadata) {
         return metadata.getPixelType() + " "
                 + metadata.getChannels().stream().map(ImageChannel::getName).toList();
     }
