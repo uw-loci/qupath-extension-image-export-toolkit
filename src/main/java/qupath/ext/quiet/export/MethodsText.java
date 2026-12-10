@@ -48,7 +48,19 @@ public final class MethodsText {
      */
     public static List<String> forRendered(RenderedExportConfig config,
                                            List<ExportManifest.Entry> entries, Context ctx) {
-        return block(renderedParagraph(config, entries, ctx));
+        return forRendered(config, entries, ctx, null);
+    }
+
+    /**
+     * The block for a Rendered export, with a sentence on how the images were chosen.
+     *
+     * @param selection the sentence from {@link #selectionSentence}; null for none
+     * @return the lines of the block, starting with the heading
+     */
+    public static List<String> forRendered(RenderedExportConfig config,
+                                           List<ExportManifest.Entry> entries, Context ctx,
+                                           String selection) {
+        return block(withSentence(renderedParagraph(config, entries, ctx), selection));
     }
 
     /**
@@ -63,7 +75,66 @@ public final class MethodsText {
     public static List<String> forPanel(PanelExportConfig config,
                                         List<ExportManifest.Entry> entries, Context ctx,
                                         double commonScale) {
-        return block(panelParagraph(config, entries, ctx, commonScale));
+        return forPanel(config, entries, ctx, commonScale, null);
+    }
+
+    /**
+     * The block for a Panel / Montage export, with a sentence on how the images were chosen.
+     *
+     * @param selection the sentence from {@link #selectionSentence}; null for none
+     * @return the lines of the block, starting with the heading
+     */
+    public static List<String> forPanel(PanelExportConfig config,
+                                        List<ExportManifest.Entry> entries, Context ctx,
+                                        double commonScale, String selection) {
+        return block(withSentence(panelParagraph(config, entries, ctx, commonScale), selection));
+    }
+
+    private static String withSentence(String paragraph, String sentence) {
+        return blank(sentence) ? paragraph : paragraph + " " + sentence;
+    }
+
+    /**
+     * The sentence on how the exported images were chosen, when a representative-image
+     * suggestion was applied: the rule when exactly the suggested images were exported, the
+     * author's choice with the ranking as a guide when the selection was changed.
+     *
+     * @param applied  the applied suggestion; null if none was applied
+     * @param handed   IDs of the images the export was asked to write
+     * @param exported IDs of the images it wrote
+     * @return the sentence, or null when no suggestion was applied
+     */
+    public static String selectionSentence(RepresentativeRanking.Applied applied,
+                                           Set<String> handed, Set<String> exported) {
+        if (applied == null) {
+            return null;
+        }
+        var result = applied.result();
+        var suggested = applied.suggestedIds();
+        String detail = "groups by the image metadata \"" + result.groupKey() + "\"; for each"
+                + " image, the " + (result.measurements().size() == 1 ? "mean" : "means")
+                + " of the " + result.type().singular() + " measurement"
+                + (result.measurements().size() == 1 ? " " : "s ")
+                + RepresentativeRanking.quoted(result.measurements()) + " over its "
+                + result.type().plural() + "; distance: " + result.distanceRule();
+        int n = applied.topN();
+        String rule = n == 1 ? "the image closest to its group mean in each group"
+                : "the " + n + " images closest to their group mean in each group";
+        if (exported != null && exported.equals(suggested)) {
+            return "The images were chosen as " + rule + " (" + detail + "); the ranking is"
+                    + " listed in " + RepresentativeRanking.FILE_NAME + ".";
+        }
+        if (handed != null && handed.equals(suggested)) {
+            long written = exported == null ? 0
+                    : suggested.stream().filter(exported::contains).count();
+            return "The images were selected as " + rule + " (" + detail + "). Of the "
+                    + suggested.size() + " suggested images, " + written
+                    + (written == 1 ? " was" : " were") + " exported; "
+                    + RepresentativeRanking.FILE_NAME + " lists which.";
+        }
+        return "The images were chosen by the author, with a ranking of the images by closeness"
+                + " to their group mean (" + detail + ") in " + RepresentativeRanking.FILE_NAME
+                + " as a guide.";
     }
 
     private static List<String> block(String paragraph) {
