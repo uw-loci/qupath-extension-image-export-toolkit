@@ -58,4 +58,13 @@ public final class PanelTextSizes {
         }
         return out;
     }
+
+    /**
+     * True if the recipe draws text inside each cell that this class does not measure:
+     * object names ("Show names") or "Draw as text only" annotation text.
+     */
+    public static boolean recipeDrawsUnmeasuredText(PanelExportConfig config) {
+        return config.getRecipeConfig() instanceof RenderedExportConfig rc
+                && (rc.overlays().showNames() || rc.annotationText().enabled());
+    }
 }

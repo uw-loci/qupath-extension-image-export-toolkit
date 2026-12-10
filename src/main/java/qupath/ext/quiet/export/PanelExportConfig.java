@@ -116,6 +116,7 @@ public class PanelExportConfig {
     private final TextBackground textBackground;
     private final int figureDpi;
     private final JournalSelection journal;
+    private final PanelInset inset;
 
     private PanelExportConfig(Builder b) {
         this.recipeCategory = b.recipeCategory;
@@ -154,6 +155,7 @@ public class PanelExportConfig {
         this.textBackground = b.textBackground;
         this.figureDpi = b.figureDpi;
         this.journal = b.journal;
+        this.inset = b.inset;
     }
 
     public ExportCategory getRecipeCategory() {
@@ -335,6 +337,11 @@ public class PanelExportConfig {
         return journal;
     }
 
+    /** The inset drawn in every cell; {@link PanelInset#OFF} by default. */
+    public PanelInset getInset() {
+        return inset;
+    }
+
     public boolean hasPanelLabel() {
         return panelLabelStyle != null
                 && panelLabelStyle != PanelLabelRenderer.PanelLabelStyle.NONE;
@@ -419,7 +426,8 @@ public class PanelExportConfig {
                 .legendMode(legendMode)
                 .textBackground(textBackground)
                 .figureDpi(figureDpi)
-                .journal(journal);
+                .journal(journal)
+                .inset(inset);
     }
 
     /**
@@ -464,6 +472,13 @@ public class PanelExportConfig {
         private TextBackground textBackground = TextBackground.AUTO;
         private int figureDpi = 0;
         private JournalSelection journal;
+        private PanelInset inset = PanelInset.OFF;
+
+        /** The inset drawn in every cell; null for none. */
+        public Builder inset(PanelInset inset) {
+            this.inset = inset != null ? inset : PanelInset.OFF;
+            return this;
+        }
 
         public Builder recipeCategory(ExportCategory c) {
             this.recipeCategory = c;

@@ -26,6 +26,18 @@ public final class JournalReport {
     public static List<String> recordLines(JournalSelection selection, double dpi,
                                            double widthPx, double heightPx,
                                            List<TextSize> texts) {
+        return recordLines(selection, dpi, widthPx, heightPx, texts, false);
+    }
+
+    /**
+     * As {@link #recordLines(JournalSelection, double, double, double, List)}, saying when
+     * the recipe draws text in the cells that was not measured.
+     *
+     * @param unmeasuredText true if object names or annotation text are drawn in the cells
+     */
+    public static List<String> recordLines(JournalSelection selection, double dpi,
+                                           double widthPx, double heightPx,
+                                           List<TextSize> texts, boolean unmeasuredText) {
         var rules = selection.rules();
         var column = selection.column();
         var lines = new ArrayList<String>();
@@ -56,6 +68,10 @@ public final class JournalReport {
         lines.add("Checks:");
         for (var r : JournalCheck.evaluate(selection, dpi, widthPx, heightPx, texts)) {
             lines.add("  " + describe(r));
+        }
+        if (unmeasuredText) {
+            lines.add("Not measured: object names and annotation text drawn inside the cells"
+                    + " by the recipe");
         }
         return lines;
     }

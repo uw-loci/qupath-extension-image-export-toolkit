@@ -26,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.Predicate;
 import java.util.stream.Collectors;
 
 import org.jfree.svg.SVGGraphics2D;
@@ -58,6 +59,7 @@ import qupath.lib.objects.PathObject;
 import qupath.lib.objects.classes.PathClass;
 import qupath.lib.regions.ImageRegion;
 import qupath.lib.regions.RegionRequest;
+import qupath.lib.roi.LineROI;
 import qupath.lib.roi.interfaces.ROI;
 
 /**
@@ -367,10 +369,17 @@ public class RenderedImageExporter {
     /**
      * A panel cell: the rendered image, and what its legends would say.
      *
-     * @param image  the rendered image
-     * @param legend the legend content under the legend configuration; null if not asked for
+     * @param image      the rendered image
+     * @param legend     the legend content under the legend configuration; null if not asked for
+     * @param region     the image region rendered {x, y, w, h}, full-resolution pixels; null if not recorded
+     * @param downsample the downsample it was rendered at; NaN if not recorded
      */
-    public record CellRender(BufferedImage image, LegendContent legend) {}
+    public record CellRender(BufferedImage image, LegendContent legend, int[] region, double downsample) {
+        /** A cell with no region or downsample recorded. */
+        public CellRender(BufferedImage image, LegendContent legend) {
+            this(image, legend, null, Double.NaN);
+        }
+    }
 
     /**
      * As {@link #renderToImage}, and also the legend content the image would carry under
@@ -434,13 +443,14 @@ public class RenderedImageExporter {
                 objectsDrawn = config.getOverlayOpacity() > 0;
             }
             LegendContent legend = null;
+            int[] r = region != null ? region
+                    : new int[]{0, 0, baseServer.getWidth(), baseServer.getHeight()};
+            double downsample = resolveEffectiveDownsample(config, baseServer);
             if (legendConfig != null) {
-                int[] r = region != null ? region
-                        : new int[]{0, 0, baseServer.getWidth(), baseServer.getHeight()};
                 legend = legendContent(imageData, mapLayer, legendConfig, r[0], r[1], r[2], r[3],
-                        resolveEffectiveDownsample(config, baseServer), objectsDrawn);
+                        downsample, objectsDrawn);
             }
-            return new CellRender(image, legend);
+            return new CellRender(image, legend, r, downsample);
         } catch (IOException | IllegalArgumentException e) {
             throw e;
         } catch (Exception e) {
@@ -538,7 +548,8 @@ public class RenderedImageExporter {
             paintObjectsInRegion(g2d, imageData, downsample,
                     regionX, regionY, regionW, regionH,
                     config.overlays().includeAnnotations(), config.overlays().includeDetections(),
-                    config.overlays().fillAnnotations(), config.overlays().showNames());
+                    config.overlays().fillAnnotations(), config.overlays().showNames(),
+                    notDrawnAsShape(config));
         }
 
         // Info label (resolve template if not pre-resolved)
@@ -554,8 +565,8 @@ public class RenderedImageExporter {
     }
 
     /**
-     * Draw the text elements in their fixed order: scale bar, map scale, panel label,
-     * channel and object legend, info label.
+     * Draw the text elements in their fixed order: annotation text, object names, scale bar,
+     * map scale, panel label, channel and object legend, info label.
      *
      * @param x            region left, full-resolution pixels
      * @param y            region top
@@ -571,6 +582,14 @@ public class RenderedImageExporter {
                                          double downsample, String panelLabel, String infoText,
                                          TextRenderUtils.Backdrop backdrop,
                                          boolean objectsDrawn) throws IOException {
+        AnnotationTextRenderer.draw(g2d, imageData, config.annotationText(), x, y, w, h, outW, outH,
+                downsample, config.textStyle().colorOrNull(), config.textStyle().background(), backdrop);
+        if (config.overlays().showNames() && objectsDrawn) {
+            AnnotationTextRenderer.drawNames(g2d, imageData, config.annotationText(),
+                    config.getHiddenAnnotationClasses(), config.overlays().includeAnnotations(),
+                    config.overlays().includeDetections(), x, y, w, h, outW, outH, downsample,
+                    config.textStyle().colorOrNull(), config.textStyle().background(), backdrop);
+        }
         maybeDrawScaleBar(g2d, imageData, config, outW, outH, downsample, backdrop);
         LegendContent legend = legendContent(imageData, mapLayer, config,
                 x, y, w, h, downsample, objectsDrawn);
@@ -594,7 +613,8 @@ public class RenderedImageExporter {
                 ? LegendContent.objectEntries(imageData, x, y, w, h,
                         config.overlays().includeAnnotations(),
                         config.overlays().includeDetections(),
-                        config.overlays().fillAnnotations())
+                        config.overlays().fillAnnotations(),
+                        notDrawnAsShape(config))
                 : List.of();
         LegendContent.MapScale map = null;
         if (mapLayer != null && config.colorScaleBar().show()) {
@@ -774,7 +794,8 @@ public class RenderedImageExporter {
                         x, y, w, h,
                         false, true,  // annotations stay vector; rasterize ONLY detections
                         config.overlays().fillAnnotations(),
-                        config.overlays().showNames());
+                        config.overlays().showNames(),
+                        notDrawnAsShape(config));
             } finally {
                 rasterG2d.dispose();
             }
@@ -883,6 +904,7 @@ public class RenderedImageExporter {
             var hierarchy = imageData.getHierarchy();
             var region = ImageRegion.createInstance(regionX, regionY, regionW, regionH, 0, 0);
             var allObjects = hierarchy.getObjectsForRegion(null, region, null);
+            var drawnAsText = notDrawnAsShape(config);
 
             // Filter by annotation/detection inclusion settings. Detections are
             // dropped from the vector pass when the caller has chosen to rasterize
@@ -890,7 +912,9 @@ public class RenderedImageExporter {
             var objects = allObjects.stream()
                     .filter(o -> o.hasROI())
                     .filter(o -> {
-                        if (o.isAnnotation()) return config.overlays().includeAnnotations();
+                        if (o.isAnnotation()) {
+                            return config.overlays().includeAnnotations() && !drawnAsText.test(o);
+                        }
                         if (o.isDetection()) {
                             return config.overlays().includeDetections() && detectionsAsVector;
                         }
@@ -921,7 +945,7 @@ public class RenderedImageExporter {
                 try {
                     for (var obj : entry.getValue()) {
                         try {
-                            paintObjectAsSvg(g2d, obj, className, tx, config);
+                            paintObjectAsSvg(g2d, obj, className, tx, downsample, config);
                         } catch (RuntimeException e) {
                             logger.warn("Skipping object {} in SVG export: {}", obj.getID(), e.getMessage());
                         }
@@ -937,10 +961,12 @@ public class RenderedImageExporter {
 
     /**
      * Paint one object as an SVG path. Point ROIs have no shape, so each point
-     * becomes a filled circle of the QuPath point radius, in output pixels.
+     * becomes a filled circle of the QuPath point radius, in output pixels. An arrow gets
+     * its heads as filled paths of their own.
      */
     private static void paintObjectAsSvg(SVGGraphics2D g2d, PathObject obj, String className,
-                                          AffineTransform tx, RenderedExportConfig config) {
+                                          AffineTransform tx, double downsample,
+                                          RenderedExportConfig config) {
         ROI roi = obj.getROI();
         Integer color = obj.getColor();
         if (color == null && obj.getPathClass() != null) {
@@ -977,6 +1003,59 @@ public class RenderedImageExporter {
         g2d.setColor(awtColor);
         g2d.setStroke(new BasicStroke(1.5f));
         g2d.draw(transformed);
+        if (obj.isAnnotation() && roi instanceof LineROI) {
+            var heads = arrowheadShapes(roi, obj.getMetadata().get("arrowhead"), downsample,
+                    PathPrefs.annotationStrokeThicknessProperty().get());
+            for (int i = 0; i < heads.size(); i++) {
+                Shape head = tx.createTransformedShape(heads.get(i));
+                g2d.setRenderingHint(SVGHints.KEY_ELEMENT_ID,
+                        className + "_" + obj.getID() + "_arrowhead" + (i == 0 ? "" : i + 1));
+                g2d.fill(head);
+            }
+        }
+    }
+
+    /**
+     * The arrowheads QuPath's viewer draws on a straight-line annotation, as triangles in
+     * image coordinates: width 6 x stroke x downsample, length the smaller of the width and
+     * a third of the line, tip at the line end. A copy of QuPath's PathObjectPainter rule.
+     *
+     * @param roi        the line ROI
+     * @param arrowhead  the object's {@code arrowhead} metadata: "<" start, ">" end, "<>" both
+     * @param downsample output downsample
+     * @param stroke     annotation stroke thickness in output pixels
+     * @return one triangle per head; empty for no head
+     */
+    static List<Shape> arrowheadShapes(ROI roi, String arrowhead, double downsample, double stroke) {
+        var points = roi.getAllPoints();
+        if (arrowhead == null || points.size() < 2) {
+            return List.of();
+        }
+        var first = points.get(0);
+        var second = points.get(1);
+        var last = points.get(points.size() - 1);
+        var heads = new ArrayList<Shape>();
+        double width = stroke * downsample * 6;
+        double length = Math.min(width, roi.getLength() / 3.0);
+        if (arrowhead.contains("<")) {
+            heads.add(triangle(first.getX(), first.getY(), width, length, Math.atan2(
+                    first.getY() - second.getY(), first.getX() - second.getX()) + Math.PI / 2.0));
+        }
+        if (arrowhead.contains(">")) {
+            heads.add(triangle(last.getX(), last.getY(), width, length, Math.atan2(
+                    second.getY() - first.getY(), second.getX() - first.getX()) + Math.PI / 2.0));
+        }
+        return heads;
+    }
+
+    /** A triangle with its tip at (x, y), pointing up before rotation by {@code angle}. */
+    private static Shape triangle(double x, double y, double width, double length, double angle) {
+        var path = new Path2D.Double();
+        path.moveTo(x, y);
+        path.lineTo(x - width / 2.0, y + length);
+        path.lineTo(x + width / 2.0, y + length);
+        path.closePath();
+        return AffineTransform.getRotateInstance(angle, x, y).createTransformedShape(path);
     }
 
     /**
@@ -1002,7 +1081,8 @@ public class RenderedImageExporter {
                                               boolean showAnnotations,
                                               boolean showDetections,
                                               boolean fillAnnotations,
-                                              boolean showNames) {
+                                              boolean showNames,
+                                              Predicate<PathObject> drawnAsText) {
         // Walks the hierarchy directly and paints with PathObjectPainter, rather
         // than going through HierarchyOverlay. HierarchyOverlay drops detections
         // entirely when downsample > 1.0 unless a regionStore tile cache is
@@ -1023,7 +1103,7 @@ public class RenderedImageExporter {
             var paintable = allObjects.stream()
                     .filter(PathObject::hasROI)
                     .filter(o -> {
-                        if (o.isAnnotation()) return showAnnotations;
+                        if (o.isAnnotation()) return showAnnotations && !drawnAsText.test(o);
                         if (o.isDetection()) return showDetections;
                         return false;
                     })
@@ -1044,6 +1124,22 @@ public class RenderedImageExporter {
         } catch (Exception e) {
             logger.warn("Failed to paint objects in region: {}", e.getMessage());
         }
+    }
+
+    /**
+     * Annotations not drawn as shapes or listed in the object legend: those drawn as text,
+     * and the hidden classes.
+     *
+     * @return a predicate matching them; matches nothing by default
+     */
+    static Predicate<PathObject> notDrawnAsShape(RenderedExportConfig config) {
+        var text = AnnotationTextRenderer.drawnAsText(config.annotationText());
+        var hidden = config.getHiddenAnnotationClasses();
+        if (hidden.isEmpty()) {
+            return text;
+        }
+        var hiddenClass = ClassNames.predicate(hidden);
+        return o -> text.test(o) || (o.isAnnotation() && hiddenClass.test(o));
     }
 
     /**
@@ -1367,7 +1463,8 @@ public class RenderedImageExporter {
                     AlphaComposite.SRC_OVER, 1.0f));
             paintObjects(g2d, imageData, downsample, outputWidth, outputHeight,
                     config.overlays().includeAnnotations(), config.overlays().includeDetections(),
-                    config.overlays().fillAnnotations(), config.overlays().showNames());
+                    config.overlays().fillAnnotations(), config.overlays().showNames(),
+                    notDrawnAsShape(config));
         }
 
         String infoText = config.infoLabel().show()
@@ -1430,7 +1527,8 @@ public class RenderedImageExporter {
                     AlphaComposite.SRC_OVER, opacity));
             paintObjects(g2d, imageData, downsample, outputWidth, outputHeight,
                     config.overlays().includeAnnotations(), config.overlays().includeDetections(),
-                    config.overlays().fillAnnotations(), config.overlays().showNames());
+                    config.overlays().fillAnnotations(), config.overlays().showNames(),
+                    notDrawnAsShape(config));
         }
 
         String infoText = config.infoLabel().show()
@@ -1748,7 +1846,8 @@ public class RenderedImageExporter {
                     AlphaComposite.SRC_OVER, 1.0f));
             paintObjects(g2d, imageData, downsample, outputWidth, outputHeight,
                     config.overlays().includeAnnotations(), config.overlays().includeDetections(),
-                    config.overlays().fillAnnotations(), config.overlays().showNames());
+                    config.overlays().fillAnnotations(), config.overlays().showNames(),
+                    notDrawnAsShape(config));
         }
 
         String infoText = config.infoLabel().show()
@@ -1948,7 +2047,7 @@ public class RenderedImageExporter {
                     drawChannelColorLegend(g2d, result, channelColor, legendName, config);
                 }
                 maybeDrawScaleBar(g2d, imageData, config,
-                        result.getWidth(), result.getHeight(), config.getDownsample(),
+                        result.getWidth(), result.getHeight(), downsample,
                         TextRenderUtils.Backdrop.of(result));
                 g2d.dispose();
 
@@ -2049,7 +2148,7 @@ public class RenderedImageExporter {
                         drawChannelColorLegend(g2d, result, packedColor, stain.getName(), config);
                     }
                     maybeDrawScaleBar(g2d, imageData, config,
-                            result.getWidth(), result.getHeight(), config.getDownsample(),
+                            result.getWidth(), result.getHeight(), downsample,
                             TextRenderUtils.Backdrop.of(result));
                 } finally {
                     g2d.dispose();
@@ -2284,7 +2383,8 @@ public class RenderedImageExporter {
                                      boolean showAnnotations,
                                      boolean showDetections,
                                      boolean fillAnnotations,
-                                     boolean showNames) {
+                                     boolean showNames,
+                                     Predicate<PathObject> drawnAsText) {
         try {
             var overlayOptions = new OverlayOptions();
             overlayOptions.setShowAnnotations(showAnnotations);
@@ -2299,7 +2399,7 @@ public class RenderedImageExporter {
             var paintable = hierarchy.getObjectsForRegion(null, region, null).stream()
                     .filter(PathObject::hasROI)
                     .filter(o -> {
-                        if (o.isAnnotation()) return showAnnotations;
+                        if (o.isAnnotation()) return showAnnotations && !drawnAsText.test(o);
                         if (o.isDetection()) return showDetections;
                         return false;
                     })

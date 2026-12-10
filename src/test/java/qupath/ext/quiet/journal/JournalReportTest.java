@@ -44,4 +44,14 @@ class JournalReportTest {
             assertTrue(line.chars().allMatch(c -> c < 128), line);
         }
     }
+
+    @Test
+    void recordSaysWhenRecipeTextIsNotMeasured() throws IOException {
+        String with = String.join("\n", JournalReport.recordLines(nature(), 300, 1000, 800,
+                List.of(), true));
+        assertTrue(with.contains("Not measured: object names and annotation text"), with);
+        String without = String.join("\n", JournalReport.recordLines(nature(), 300, 1000, 800,
+                List.of()));
+        assertTrue(!without.contains("Not measured"), without);
+    }
 }

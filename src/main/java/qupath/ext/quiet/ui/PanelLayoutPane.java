@@ -47,6 +47,7 @@ import qupath.ext.quiet.export.ExportCategory;
 import qupath.ext.quiet.export.OutputFormat;
 import qupath.ext.quiet.export.PanelComposer;
 import qupath.ext.quiet.export.PanelExportConfig;
+import qupath.ext.quiet.export.PanelInset;
 import qupath.ext.quiet.export.PanelImageExporter;
 import qupath.ext.quiet.export.PanelLabelRenderer;
 import qupath.ext.quiet.export.ScaleBarRenderer;
@@ -100,6 +101,18 @@ public class PanelLayoutPane extends VBox {
     private Spinner<Integer> labelFontSizeSpinner;
     private CheckBox labelBoldCheck;
     private ColorPicker labelColorPicker;
+
+    private CheckBox insetShowCheck;
+    private ComboBox<PanelInset.Source> insetSourceCombo;
+    private ComboBox<String> insetClassCombo;
+    private Spinner<Double> insetXSpinner;
+    private Spinner<Double> insetYSpinner;
+    private Spinner<Double> insetWSpinner;
+    private Spinner<Double> insetHSpinner;
+    private Spinner<Integer> insetMagnificationSpinner;
+    private ComboBox<ScaleBarRenderer.Position> insetPositionCombo;
+    private ColorPicker insetFrameColorPicker;
+    private Spinner<Integer> insetFrameWidthSpinner;
 
     private CheckBox fixedCellSizeCheck;
     private Spinner<Integer> cellWidthSpinner;
@@ -179,6 +192,7 @@ public class PanelLayoutPane extends VBox {
                 buildScaleSection(),
                 buildCaptionsSection(),
                 buildLabelsSection(),
+                buildInsetSection(),
                 buildPreviewSection(),
                 buildOutputSection(),
                 buildSizeSection(),
@@ -283,6 +297,150 @@ public class PanelLayoutPane extends VBox {
         content.setPadding(new Insets(5));
         return new VBox(6, SectionBuilder.createSection(
                 resources.getString("panel.step4.labelsSection"), false, content));
+    }
+
+    /** One magnified inset per cell, its source region and its frame. */
+    private VBox buildInsetSection() {
+        insetShowCheck = new CheckBox(resources.getString("panel.inset.show"));
+        insetShowCheck.setTooltip(tooltip("tooltip.panel.inset.show"));
+
+        insetSourceCombo = new ComboBox<>(FXCollections.observableArrayList(PanelInset.Source.values()));
+        insetSourceCombo.setValue(PanelInset.Source.ANNOTATION);
+        insetSourceCombo.setTooltip(tooltip("tooltip.panel.inset.source"));
+        insetSourceCombo.setConverter(new StringConverter<>() {
+            @Override
+            public String toString(PanelInset.Source source) {
+                if (source == null) return "";
+                return source == PanelInset.Source.ANNOTATION
+                        ? resources.getString("panel.inset.source.annotation")
+                        : resources.getString("panel.inset.source.fractions");
+            }
+
+            @Override
+            public PanelInset.Source fromString(String s) {
+                return PanelInset.Source.ANNOTATION;
+            }
+        });
+
+        insetClassCombo = new ComboBox<>();
+        insetClassCombo.setTooltip(tooltip("tooltip.panel.inset.sourceClass"));
+        insetClassCombo.setOnShowing(e -> refreshInsetClasses());
+        insetClassCombo.setPrefWidth(220);
+
+        insetXSpinner = fractionSpinner(0.4);
+        insetYSpinner = fractionSpinner(0.4);
+        insetWSpinner = fractionSpinner(0.15);
+        insetHSpinner = fractionSpinner(0.15);
+        for (var sp : List.of(insetXSpinner, insetYSpinner, insetWSpinner, insetHSpinner)) {
+            sp.setTooltip(tooltip("tooltip.panel.inset.fractions"));
+        }
+
+        insetMagnificationSpinner = intSpinner(2, 16, 4, 1);
+        insetMagnificationSpinner.setTooltip(tooltip("tooltip.panel.inset.magnification"));
+        insetPositionCombo = new ComboBox<>(FXCollections.observableArrayList(
+                ScaleBarRenderer.Position.values()));
+        insetPositionCombo.setValue(ScaleBarRenderer.Position.UPPER_RIGHT);
+        insetPositionCombo.setConverter(positionConverter());
+        insetPositionCombo.setTooltip(tooltip("tooltip.panel.inset.position"));
+        insetFrameColorPicker = new ColorPicker(Color.YELLOW);
+        insetFrameColorPicker.setTooltip(tooltip("tooltip.panel.inset.frameColor"));
+        insetFrameWidthSpinner = intSpinner(0, 50, 0, 1);
+        insetFrameWidthSpinner.setTooltip(tooltip("tooltip.panel.inset.frameWidth"));
+
+        var note = new Label(resources.getString("panel.inset.note"));
+        note.setWrapText(true);
+        note.setStyle("-fx-text-fill: " + ThemeColors.MUTED + ";");
+
+        var classLabel = new Label(resources.getString("panel.inset.classLabel"));
+        var fractionsLabel = new Label(resources.getString("panel.inset.fractionsLabel"));
+        var fractionsBox = new HBox(6, insetXSpinner, insetYSpinner, insetWSpinner, insetHSpinner);
+        var grid = new GridPane();
+        grid.setHgap(10);
+        grid.setVgap(8);
+        grid.add(insetShowCheck, 0, 0, 4, 1);
+        grid.add(new Label(resources.getString("panel.inset.sourceLabel")), 0, 1);
+        grid.add(insetSourceCombo, 1, 1, 3, 1);
+        grid.add(classLabel, 0, 2);
+        grid.add(insetClassCombo, 1, 2, 3, 1);
+        grid.add(fractionsLabel, 0, 3);
+        grid.add(fractionsBox, 1, 3, 3, 1);
+        grid.add(new Label(resources.getString("panel.inset.magnificationLabel")), 0, 4);
+        grid.add(insetMagnificationSpinner, 1, 4);
+        grid.add(new Label(resources.getString("panel.inset.positionLabel")), 2, 4);
+        grid.add(insetPositionCombo, 3, 4);
+        grid.add(new Label(resources.getString("panel.inset.frameColorLabel")), 0, 5);
+        grid.add(insetFrameColorPicker, 1, 5);
+        grid.add(new Label(resources.getString("panel.inset.frameWidthLabel")), 2, 5);
+        grid.add(insetFrameWidthSpinner, 3, 5);
+
+        Runnable updateEnabled = () -> {
+            boolean on = insetShowCheck.isSelected();
+            boolean annotation = insetSourceCombo.getValue() == PanelInset.Source.ANNOTATION;
+            for (var node : List.of(insetSourceCombo, insetMagnificationSpinner, insetPositionCombo,
+                    insetFrameColorPicker, insetFrameWidthSpinner)) {
+                node.setDisable(!on);
+            }
+            for (var node : List.<javafx.scene.Node>of(classLabel, insetClassCombo)) {
+                node.setVisible(annotation);
+                node.setManaged(annotation);
+            }
+            for (var node : List.<javafx.scene.Node>of(fractionsLabel, fractionsBox)) {
+                node.setVisible(!annotation);
+                node.setManaged(!annotation);
+            }
+            insetClassCombo.setDisable(!on);
+            fractionsBox.setDisable(!on);
+        };
+        insetShowCheck.selectedProperty().addListener((o, a, b) -> updateEnabled.run());
+        insetSourceCombo.valueProperty().addListener((o, a, b) -> updateEnabled.run());
+        updateEnabled.run();
+
+        var content = new VBox(8, note, grid);
+        content.setPadding(new Insets(5));
+        return new VBox(6, SectionBuilder.createSection(
+                resources.getString("panel.inset.section"), false, content));
+    }
+
+    /** A spinner for a fraction of the cell, 0 to 1. */
+    private static Spinner<Double> fractionSpinner(double initial) {
+        var spinner = new Spinner<Double>(
+                new SpinnerValueFactory.DoubleSpinnerValueFactory(0, 1, initial, 0.01));
+        spinner.setEditable(true);
+        spinner.setPrefWidth(80);
+        spinner.focusedProperty().addListener((obs, was, focused) -> {
+            if (!focused) {
+                commitSpinner(spinner);
+            }
+        });
+        return spinner;
+    }
+
+    /** Fill the inset class list from QuPath's classes, keeping the current choice. */
+    private void refreshInsetClasses() {
+        String current = insetClassCombo.getValue();
+        var items = new ArrayList<String>();
+        if (qupathRef != null) {
+            for (var pc : qupathRef.getAvailablePathClasses()) {
+                if (pc != null && pc != qupath.lib.objects.classes.PathClass.NULL_CLASS) {
+                    items.add(qupath.ext.quiet.export.ClassNames.displayName(pc));
+                }
+            }
+        }
+        if (current != null && !current.isBlank() && !items.contains(current)) {
+            items.add(current);
+        }
+        insetClassCombo.getItems().setAll(items);
+        insetClassCombo.setValue(current);
+    }
+
+    /** The inset settings from the controls. */
+    private PanelInset buildInset() {
+        return new PanelInset(insetShowCheck.isSelected(), insetSourceCombo.getValue(),
+                insetClassCombo.getValue(),
+                insetXSpinner.getValue(), insetYSpinner.getValue(),
+                insetWSpinner.getValue(), insetHSpinner.getValue(),
+                insetMagnificationSpinner.getValue(), insetPositionCombo.getValue(),
+                toAwt(insetFrameColorPicker.getValue()), insetFrameWidthSpinner.getValue());
     }
 
     /** Cell size, same-scale and scale bar controls. */
@@ -947,6 +1105,28 @@ public class PanelLayoutPane extends VBox {
         scaleBarFontSizeSpinner.getValueFactory()
                 .setValue(QuietPreferences.getPanelScaleBarFontSize());
         scaleBarBoldCheck.setSelected(QuietPreferences.isPanelScaleBarBold());
+        try {
+            insetSourceCombo.setValue(PanelInset.Source.valueOf(QuietPreferences.getPanelInsetSource()));
+        } catch (IllegalArgumentException e) {
+            insetSourceCombo.setValue(PanelInset.Source.ANNOTATION);
+        }
+        String insetClass = QuietPreferences.getPanelInsetSourceClass();
+        insetClassCombo.setValue(insetClass == null || insetClass.isBlank() ? null : insetClass);
+        refreshInsetClasses();
+        insetXSpinner.getValueFactory().setValue(QuietPreferences.getPanelInsetSourceX());
+        insetYSpinner.getValueFactory().setValue(QuietPreferences.getPanelInsetSourceY());
+        insetWSpinner.getValueFactory().setValue(QuietPreferences.getPanelInsetSourceW());
+        insetHSpinner.getValueFactory().setValue(QuietPreferences.getPanelInsetSourceH());
+        insetMagnificationSpinner.getValueFactory().setValue(QuietPreferences.getPanelInsetMagnification());
+        try {
+            insetPositionCombo.setValue(ScaleBarRenderer.Position.valueOf(
+                    QuietPreferences.getPanelInsetPosition()));
+        } catch (IllegalArgumentException e) {
+            insetPositionCombo.setValue(ScaleBarRenderer.Position.UPPER_RIGHT);
+        }
+        insetFrameColorPicker.setValue(parseColor(QuietPreferences.getPanelInsetFrameColor(), Color.YELLOW));
+        insetFrameWidthSpinner.getValueFactory().setValue(QuietPreferences.getPanelInsetFrameWidth());
+        insetShowCheck.setSelected(QuietPreferences.isPanelInsetShow());
         filenameField.setText(QuietPreferences.getPanelFilename());
         seededCount = QuietPreferences.getPanelSeededCount();
     }
@@ -995,6 +1175,17 @@ public class PanelLayoutPane extends VBox {
         QuietPreferences.setPanelScaleBarFontSize(scaleBarFontSizeSpinner.getValue());
         QuietPreferences.setPanelScaleBarBold(scaleBarBoldCheck.isSelected());
         journalPane.save();
+        QuietPreferences.setPanelInsetShow(insetShowCheck.isSelected());
+        QuietPreferences.setPanelInsetSource(insetSourceCombo.getValue().name());
+        QuietPreferences.setPanelInsetSourceClass(insetClassCombo.getValue());
+        QuietPreferences.setPanelInsetSourceX(insetXSpinner.getValue());
+        QuietPreferences.setPanelInsetSourceY(insetYSpinner.getValue());
+        QuietPreferences.setPanelInsetSourceW(insetWSpinner.getValue());
+        QuietPreferences.setPanelInsetSourceH(insetHSpinner.getValue());
+        QuietPreferences.setPanelInsetMagnification(insetMagnificationSpinner.getValue());
+        QuietPreferences.setPanelInsetPosition(insetPositionCombo.getValue().name());
+        QuietPreferences.setPanelInsetFrameColor(toHex(insetFrameColorPicker.getValue()));
+        QuietPreferences.setPanelInsetFrameWidth(insetFrameWidthSpinner.getValue());
     }
 
     /**
@@ -1399,7 +1590,8 @@ public class PanelLayoutPane extends VBox {
                 .legendMode(legendModeCombo.getValue())
                 .textBackground(textBackgroundCombo.getValue())
                 .figureDpi(journalPane.figureDpi())
-                .journal(journalPane.selection());
+                .journal(journalPane.selection())
+                .inset(buildInset());
         return builder;
     }
 

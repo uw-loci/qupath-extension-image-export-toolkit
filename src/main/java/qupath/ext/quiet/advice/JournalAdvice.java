@@ -48,7 +48,15 @@ final class JournalAdvice {
         boolean legendPossible = config.getLegendMode().isOnce()
                 && config.getRecipeCategory() == ExportCategory.RENDERED;
         var texts = PanelTextSizes.of(config, cellWidth, cellHeight, placements, legendPossible);
-        return items(selection, config.getFigureDpi(), size[0], size[1], texts, legendPossible);
+        var items = new ArrayList<>(items(selection, config.getFigureDpi(), size[0], size[1], texts,
+                legendPossible));
+        if (PanelTextSizes.recipeDrawsUnmeasuredText(config)) {
+            items.add(new AdviceItem(AdviceSeverity.INFO,
+                    resources.getString("advice.journal.unmeasuredText.title"),
+                    resources.getString("advice.journal.unmeasuredText.description"),
+                    null, resources.getString("advice.journal.unmeasuredText.action"), null));
+        }
+        return items;
     }
 
     /**
