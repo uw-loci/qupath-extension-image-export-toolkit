@@ -113,6 +113,7 @@ public class PanelExportConfig {
     private final boolean scaleBarBold;
     private final LegendMode legendMode;
     private final TextBackground textBackground;
+    private final PanelInset inset;
 
     private PanelExportConfig(Builder b) {
         this.recipeCategory = b.recipeCategory;
@@ -149,6 +150,7 @@ public class PanelExportConfig {
         this.scaleBarBold = b.scaleBarBold;
         this.legendMode = b.legendMode;
         this.textBackground = b.textBackground;
+        this.inset = b.inset;
     }
 
     public ExportCategory getRecipeCategory() {
@@ -320,6 +322,11 @@ public class PanelExportConfig {
         return textBackground;
     }
 
+    /** The inset drawn in every cell; {@link PanelInset#OFF} by default. */
+    public PanelInset getInset() {
+        return inset;
+    }
+
     public boolean hasPanelLabel() {
         return panelLabelStyle != null
                 && panelLabelStyle != PanelLabelRenderer.PanelLabelStyle.NONE;
@@ -402,7 +409,8 @@ public class PanelExportConfig {
                 .scaleBarFontSize(scaleBarFontSize)
                 .scaleBarBold(scaleBarBold)
                 .legendMode(legendMode)
-                .textBackground(textBackground);
+                .textBackground(textBackground)
+                .inset(inset);
     }
 
     /**
@@ -445,6 +453,13 @@ public class PanelExportConfig {
         private boolean scaleBarBold = true;
         private LegendMode legendMode = LegendMode.RIGHT;
         private TextBackground textBackground = TextBackground.AUTO;
+        private PanelInset inset = PanelInset.OFF;
+
+        /** The inset drawn in every cell; null for none. */
+        public Builder inset(PanelInset inset) {
+            this.inset = inset != null ? inset : PanelInset.OFF;
+            return this;
+        }
 
         public Builder recipeCategory(ExportCategory c) {
             this.recipeCategory = c;

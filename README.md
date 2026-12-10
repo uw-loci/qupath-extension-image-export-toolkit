@@ -212,7 +212,7 @@ Produce **publication-ready figures** -- the image as it looks in QuPath, with y
 |--------|-------------|
 | **None** (default) | Export the base image with no overlay source; objects, scale bar and labels can still be added. The **Render Mode** dropdown is ringed in blue until you open it, as a reminder that this is where overlays are chosen |
 | **Classifier Overlay** | Render a pixel classifier's output on top of the image at configurable opacity |
-| **Object Overlay** | Render annotation and/or detection objects with fill, outline, and name options |
+| **Object Overlay** | Render annotation and/or detection objects with fill and outline options; arrows keep their heads, and one class of annotations can be drawn as words (see *Arrows and Words on the Image*) |
 | **Density / Map Overlay** | Color a map with a colormap (Viridis, Magma, etc.) and draw it over the image: a density map saved in the project, or a map file per image written by another tool (density, probability or measurement maps). One color range can be shared by every image (see below) |
 | **Export Region** | Export the whole image or one image per annotation (see below) |
 | **Overlay Opacity** | How much a classifier or map overlay covers the image, 0 to 1 (default 0.5) |
@@ -475,6 +475,24 @@ A **live preview** below the template field resolves the template against the cu
 </details>
 
 <details>
+<summary><b>Arrows and Words on the Image</b></summary>
+
+**Arrows.** An arrow drawn with QuPath's arrow tools (the arrow choices under the line tool) is exported with its head or heads, in the annotation's color, as QuPath draws it: a triangle six times the annotation line thickness wide, at the start, the end or both ends. This holds for PNG, TIFF and JPEG output, for a Panel / Montage cell, for the generated script (which paints with QuPath's own object painter), and for SVG, where each head is a filled vector path of its own beside the line (named `<class>_<id>_arrowhead`). Include annotations under **Object Overlay** to draw them. Only straight arrows have heads; QuPath gives none to polylines either.
+
+**A word placed on the image.** Annotations of one class can be drawn as their name only, with no outline. To write "Tumor" next to a structure, draw a point (or any small annotation) where the word should go, give it a class kept for labels (for example a class named *Label*), and type the word as the annotation's name. Then, in **Object Overlays** (Advanced mode), set:
+
+| Option | Values |
+|--------|--------|
+| **Draw as text only** | The class whose annotations are drawn as text; **(none)** (default) draws every annotation as before |
+| **Text size** | Font size in pixels; Auto uses the info label's size for the image |
+
+Each name is centered on the middle of its annotation's bounding box and moved inward if it would cross the image edge. The text follows **Text background** and **Text color** (see *Readable Text and Legends*), so on a busy area it gets a box. Annotations of that class without a name are left out, and the class gets no row in the object legend. The text is drawn whether or not annotations are included, on every image of a batch where such annotations exist, in each Panel / Montage cell, as real text in SVG, and by the generated script (a copy of QuIET's drawing code, checked by a test). `export_info.txt` records the class and size. With **Export Region** set to one image per annotation, untick the label class in the region's class list, or each word becomes an exported region of its own.
+
+**Show names** (the checkbox above) passes QuPath's *show names* option to its object painter, but that painter does not draw names, so the checkbox currently changes nothing in the exported image. Use **Draw as text only** to put names on an image.
+
+</details>
+
+<details>
 <summary><b>Readable Text and Legends</b></summary>
 
 One setting decides how every piece of text on the image is kept readable: the scale bar label, info label, panel label, channel and object legend, and the color scale bar's labels and title.
@@ -685,6 +703,15 @@ QuIET's panel/montage layout follows conventions established by figure-assembly 
 
 A scale bar set in a Rendered recipe is drawn on each image *before* fitting, so it is resized with the image and Fill can crop it. When a montage scale bar is chosen, the recipe's own bar is turned off automatically.
 
+**An inset in every cell** -- The **Inset (zoom)** section on Step 3 adds one magnified inset to each cell of a figure made with a Rendered recipe (off by default). The inset is cut from the cell as rendered, so it shows the overlays and text the cell has, and is magnified by a whole number (2 to 16) with nearest-neighbor pixels. A frame in the **Frame color** goes on the source region and around the inset; no connecting lines are drawn.
+
+| Source region | What each cell's inset shows |
+|---------------|------------------------------|
+| **Annotation of a class, in each image** (default) | The bounding box of an annotation of the chosen class in that image: draw a rectangle where the zoom should come from, in every image you want an inset on, and give it a class kept for this (for example *Inset*). With several, the top-most (then left-most) is used. Annotations of that class are not drawn as objects or listed in the legend, because the frame marks them. An image without one gets no inset. With a recipe that exports annotation regions, untick this class in the recipe's region class list so it does not widen the cell. |
+| **Same part of every cell** | One region given as x, y, width and height, as fractions (0 to 1) of each cell image. |
+
+The inset goes in the chosen **Corner**, unless that corner holds the montage scale bar, the panel letter, or the recipe's scale bar, info label, panel label, legend or color scale bar, or the inset would cover its own source region there; then the next free corner is used, in the order upper right, upper left, lower right, lower left. An inset is kept within half the cell: the magnification is lowered where it would be larger, and a source region too large even for 2x gets no inset. `panel_figure_info.txt` records the settings, the corners kept clear, and for each image the source region in image pixels, the magnification and the corner used, or why it has no inset. The settings are also listed in the panel's generated script. The Layout preview does not show insets, and with **Fill (crop)** an inset near a cropped edge can be cut off.
+
 **Legends** -- With a Rendered recipe, **Legend** decides where its channel/stain legend, object class legend and color scale bar go:
 
 - **Once, right of the panel** (default) and **Once, below the panel** draw one legend in a band beside the grid, at the caption font size, in the color that contrasts with the background. The cells are drawn without legends.
@@ -729,6 +756,11 @@ All panel settings persist across QuPath sessions, like every other QuIET settin
 | `quiet.panel.label.fontSize` | Label font size in pixels (0 = auto-scale from cell size) |
 | `quiet.panel.label.bold` | Whether the label is drawn in bold |
 | `quiet.panel.label.color` | Label text color |
+| `quiet.panel.inset.show` | Whether each cell gets an inset |
+| `quiet.panel.inset.source` / `sourceClass` | `ANNOTATION` (an annotation of the class `sourceClass` in each image) or `FRACTIONS` |
+| `quiet.panel.inset.sourceX` / `sourceY` / `sourceW` / `sourceH` | Source region as fractions of the cell image, for `FRACTIONS` |
+| `quiet.panel.inset.magnification` / `position` | Whole-number magnification (2 to 16) and the corner tried first |
+| `quiet.panel.inset.frameColor` / `frameWidth` | Frame color, and width in pixels (0 = auto) |
 | `quiet.panel.format` | Output format for the composed figure |
 | `quiet.panel.recipeCategory` | Last-used single-image recipe category |
 
@@ -822,7 +854,7 @@ Every single-image export (Rendered, Mask, Raw, Tiled, Object Crops) produces a 
 - Contains all configuration as editable variables at the top
 - Rendered, Mask, Raw and Tiled scripts process the images you selected, in a batch loop. The list is the `exportImageNames` block at the end of the script, and images are matched by name. Empty the list to process every image in the project; a selection of the whole project writes no list. The Object Crops script works on the open image, so use the script editor's **Run for project** to run it on several
 - Reports progress and error counts
-- Draws scale bars, labels, legends and color scale bars with a copy of QuIET's own drawing code (the `quiet...` functions in the script), so its images match QuIET's pixel for pixel
+- Draws scale bars, labels, legends, color scale bars and annotations drawn as text with a copy of QuIET's own drawing code (the `quiet...` functions in the script), so its images match QuIET's pixel for pixel
 - Can be saved, version-controlled, and shared
 
 What a script does not reproduce:
@@ -983,6 +1015,9 @@ src/main/java/qupath/ext/quiet/
     PanelLabelRenderer.java        # Panel letter label renderer (A, B, C...)
     InfoLabelRenderer.java         # Per-image metadata text stamp renderer
     InsetRenderer.java             # Magnified-inset / detail-panel renderer (Java2D utility)
+    PanelInset.java                # Panel / Montage inset settings (source, magnification, corner, frame)
+    PanelInsetRenderer.java        # Per-cell inset: source region, corner kept clear, record lines
+    AnnotationTextRenderer.java    # Annotations of one class drawn as their name only
     TextRenderUtils.java           # Shared text rendering (outlined text, font sizing)
     ExportMetadataWriter.java      # Metadata sidecar file writer
     ExportManifest.java            # export_manifest.csv rows, clipping fractions, source SHA-256

@@ -180,6 +180,20 @@ public final class PanelImageExporter {
         List<RenderedCell> rendered = new ArrayList<>();
         List<String> errors = new ArrayList<>();
         int skipped = 0;
+        PanelInset inset = config.getInset();
+        boolean drawInsets = inset.show() && config.getRecipeConfig() instanceof RenderedExportConfig;
+        var insetCorners = PanelInsetRenderer.keptClear(config);
+        List<PanelInsetRenderer.Placed> insets = new ArrayList<>();
+        if (drawInsets && inset.usesAnnotation()
+                && config.getRecipeConfig() instanceof RenderedExportConfig rc) {
+            // The inset frame marks the source annotation; its own outline and legend row are left out
+            var hidden = new ArrayList<>(rc.getHiddenAnnotationClasses());
+            hidden.add(inset.sourceClass());
+            config = withRecipe(config, RenderedExportConfig.Builder.from(rc)
+                    .hiddenAnnotationClasses(hidden).build());
+        } else if (inset.show() && !drawInsets) {
+            logger.warn("Panel inset not drawn: insets need a Rendered recipe");
+        }
         PanelExportConfig renderConfig = config;
         if (config.hasScaleBar()
                 && config.getRecipeConfig() instanceof RenderedExportConfig rc
@@ -274,6 +288,10 @@ public final class PanelImageExporter {
                 }
                 var cell = renderCell(imageData, cellConfig, cellLegendConfig,
                         classifier, mapSource, name);
+                if (drawInsets) {
+                    insets.add(PanelInsetRenderer.apply(cell.image(), imageData, cell.region(),
+                            cell.downsample(), inset, insetCorners, name));
+                }
                 Map<String, String> metadata = readMetadata(entry, imageData);
                 rendered.add(new RenderedCell(name, cell.image(), metadata,
                         micronsPerPixel(imageData, config.getRecipeConfig()), cell.legend()));
@@ -411,6 +429,8 @@ public final class PanelImageExporter {
             }
         }
         recordLines.addAll(ExportMetadataWriter.panelLegendLines(config, legendLines));
+        recordLines.addAll(PanelInsetRenderer.recordLines(inset, config.getRecipeCategory(),
+                insetCorners, insets));
         return new PanelResult(outputFile, composedCellCount, skipped, errors,
                 figure.getWidth(), figure.getHeight(), recordLines, manifestEntries,
                 common > 0 ? common : Double.NaN);

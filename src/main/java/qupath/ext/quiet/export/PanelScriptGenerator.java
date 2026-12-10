@@ -1,6 +1,7 @@
 package qupath.ext.quiet.export;
 
 import java.awt.Color;
+import java.util.Locale;
 
 import static qupath.ext.quiet.export.ScriptGenerator.appendLine;
 import static qupath.ext.quiet.export.ScriptGenerator.quote;
@@ -96,6 +97,22 @@ final class PanelScriptGenerator {
         appendLine(sb, "def panelLabelBold = " + config.isPanelLabelBold());
         appendLine(sb, "def panelLabelColor = "
                 + quote(toHex(config.getPanelLabelColor())));
+        var inset = config.getInset();
+        if (inset.show()) {
+            appendLine(sb, "// ---------- Inset (one per cell) ----------");
+            appendLine(sb, "def insetSource = " + quote(inset.source().name()) + "  // FRACTIONS or ANNOTATION");
+            if (inset.source() == PanelInset.Source.ANNOTATION) {
+                appendLine(sb, "def insetSourceClass = " + quote(inset.sourceClass()));
+            } else {
+                appendLine(sb, String.format(Locale.ROOT,
+                        "def insetSourceFractions = [x: %.3f, y: %.3f, w: %.3f, h: %.3f]",
+                        inset.sourceX(), inset.sourceY(), inset.sourceW(), inset.sourceH()));
+            }
+            appendLine(sb, "def insetMagnification = " + inset.magnification());
+            appendLine(sb, "def insetPosition = " + quote(inset.position().name()));
+            appendLine(sb, "def insetFrameColor = " + quote(toHex(inset.frameColor())));
+            appendLine(sb, "def insetFrameWidth = " + inset.frameWidth() + "  // 0 = auto");
+        }
         appendLine(sb, "// =========================================");
         appendLine(sb, "");
 

@@ -317,6 +317,12 @@ public class ExportMetadataWriter {
                         + ", " + panel.position().name() + ", font " + fontSize(panel.fontSize())
                         + (panel.bold() ? ", bold" : "")
                 : "off"));
+        var annotationText = config.annotationText();
+        if (annotationText.enabled()) {
+            lines.add("Annotation text: annotations of class \"" + annotationText.className()
+                    + "\" drawn as their name only, centered on each annotation, font "
+                    + fontSize(annotationText.fontSize()));
+        }
         boolean channelLegend = RenderedImageExporter.wantChannelLegend(config);
         lines.add("Channel/stain legend: " + (channelLegend ? "on" : "off"));
         lines.add("Object class legend: " + (config.isShowObjectLegend() ? "on" : "off"));

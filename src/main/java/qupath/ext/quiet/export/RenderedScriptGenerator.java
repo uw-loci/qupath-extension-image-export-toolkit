@@ -285,6 +285,16 @@ class RenderedScriptGenerator {
     // ------------------------------------------------------------------
 
     /**
+     * Emit the annotation text variables: the class drawn as names only, and its font size.
+     */
+    private static void emitAnnotationTextConfig(StringBuilder sb, RenderedExportConfig config) {
+        var text = config.annotationText();
+        appendLine(sb, "def annotationTextClass = " + (text.enabled() ? quote(text.className()) : "null")
+                + "  // annotations of this class are drawn as their name only; null for none");
+        appendLine(sb, "def annotationTextFontSize = " + text.fontSize() + "  // 0 = auto");
+    }
+
+    /**
      * Emit the text style and legend variables.
      */
     private static void emitTextOverlayConfig(StringBuilder sb, RenderedExportConfig config) {
@@ -319,6 +329,7 @@ class RenderedScriptGenerator {
             appendLine(sb, "        colorScaleBarBold: colorScaleBarBoldText,");
         }
         appendLine(sb, "        includeAnnotations: includeAnnotations, includeDetections: includeDetections,");
+        appendLine(sb, "        annotationTextClass: annotationTextClass, annotationTextFontSize: annotationTextFontSize,");
         appendLine(sb, "        fillAnnotations: fillAnnotations]");
         appendLine(sb, "");
     }
@@ -652,7 +663,8 @@ class RenderedScriptGenerator {
         appendLine(sb, indent + "def hierarchy = imageData.getHierarchy()");
         appendLine(sb, indent + "def region = " + regionExpr);
         appendLine(sb, indent + "def paintable = hierarchy.getObjectsForRegion(null, region, null).findAll { o ->");
-        appendLine(sb, indent + "    o.hasROI() && ((o.isAnnotation() && includeAnnotations) || (o.isDetection() && includeDetections))");
+        appendLine(sb, indent + "    o.hasROI() && ((o.isAnnotation() && includeAnnotations && !quietIsAnnotationText(o, annotationTextClass))");
+        appendLine(sb, indent + "            || (o.isDetection() && includeDetections))");
         appendLine(sb, indent + "}");
         appendLine(sb, indent + "// Paint in the viewer's order: detections by level and position, then annotations, largest first");
         appendLine(sb, indent + "def paintComparator = qupath.lib.objects.DefaultPathObjectComparator.getInstance()");
@@ -918,6 +930,7 @@ class RenderedScriptGenerator {
         appendLine(sb, "def includeDetections = " + config.overlays().includeDetections());
         appendLine(sb, "def fillAnnotations = " + config.overlays().fillAnnotations());
         appendLine(sb, "def showNames = " + config.overlays().showNames());
+        emitAnnotationTextConfig(sb, config);
         emitScaleBarConfig(sb, config);
         emitColorScaleBarConfig(sb, config);
         emitPanelLabelConfig(sb, config);
@@ -1207,6 +1220,7 @@ class RenderedScriptGenerator {
         appendLine(sb, "def includeDetections = " + config.overlays().includeDetections());
         appendLine(sb, "def fillAnnotations = " + config.overlays().fillAnnotations());
         appendLine(sb, "def showNames = " + config.overlays().showNames());
+        emitAnnotationTextConfig(sb, config);
         emitScaleBarConfig(sb, config);
         emitPanelLabelConfig(sb, config);
         emitInfoLabelConfig(sb, config);
@@ -1450,6 +1464,7 @@ class RenderedScriptGenerator {
         appendLine(sb, "def includeDetections = " + config.overlays().includeDetections());
         appendLine(sb, "def fillAnnotations = " + config.overlays().fillAnnotations());
         appendLine(sb, "def showNames = " + config.overlays().showNames());
+        emitAnnotationTextConfig(sb, config);
         emitScaleBarConfig(sb, config);
         emitPanelLabelConfig(sb, config);
         emitInfoLabelConfig(sb, config);
