@@ -526,7 +526,7 @@ public class ExportMetadataWriter {
                     + (fields.isEmpty() ? "(none)" : String.join(", ", fields)));
             if (config.hasCaption()) {
                 pw.println("Caption position: " + config.getCaptionPosition().name());
-                pw.println("Caption font size: " + config.getCaptionFontSize() + " pt");
+                pw.println("Caption font size: " + config.getCaptionFontSize() + " px");
                 pw.println("Caption color: " + toHex(config.getCaptionColor()));
             }
             pw.println();
