@@ -127,6 +127,27 @@ public class ExportMetadataWriter {
                                         TiledExportConfig tiledConfig,
                                         File outputDir,
                                         boolean channelsConsistent) {
+        writeExportInfo(channelGroups, downsample, category, renderedConfig, tiledConfig,
+                outputDir, channelsConsistent, List.of(), List.of());
+    }
+
+    /**
+     * As {@link #writeExportInfo(List, double, ExportCategory, RenderedExportConfig,
+     * TiledExportConfig, File, boolean)}, with a scaling block after the channel groups and
+     * a methods block at the end.
+     *
+     * @param scalingLines lines written after the channel groups; empty for none
+     * @param endLines     lines written at the end of the file; empty for none
+     */
+    public static void writeExportInfo(List<ChannelGroup> channelGroups,
+                                        double downsample,
+                                        ExportCategory category,
+                                        RenderedExportConfig renderedConfig,
+                                        TiledExportConfig tiledConfig,
+                                        File outputDir,
+                                        boolean channelsConsistent,
+                                        List<String> scalingLines,
+                                        List<String> endLines) {
         File file = new File(outputDir, "export_info.txt");
         try (var pw = new PrintWriter(file, StandardCharsets.UTF_8)) {
             pw.println("Export Info");
@@ -149,6 +170,9 @@ public class ExportMetadataWriter {
 
             for (var group : channelGroups) {
                 writeChannelGroup(pw, group, renderedConfig, channelsConsistent);
+            }
+            for (String line : scalingLines) {
+                pw.println(line);
             }
 
             for (String line : mapOverlayLines(renderedConfig)) {
@@ -180,6 +204,13 @@ public class ExportMetadataWriter {
                 }
             }
             writePixelSizeInfo(pw, cal, downsample);
+
+            if (!endLines.isEmpty()) {
+                pw.println();
+                for (String line : endLines) {
+                    pw.println(line);
+                }
+            }
 
             logger.info("Wrote export info: {}", file.getAbsolutePath());
         } catch (IOException e) {
@@ -309,6 +340,51 @@ public class ExportMetadataWriter {
     }
 
     /**
+     * Lines stating how display values were mapped to the output and whether a gamma was
+     * shown in the viewer but not applied.
+     *
+     * @param config      the rendered configuration, may be null
+     * @param viewerGamma the QuPath viewer gamma at export time; NaN if unknown
+     * @param manifest    true when export_manifest.csv was written beside the file
+     * @return the lines, ending with a blank line; empty if config is null
+     */
+    static List<String> scalingLines(RenderedExportConfig config, double viewerGamma,
+                                     boolean manifest) {
+        if (config == null) {
+            return List.of();
+        }
+        var lines = new java.util.ArrayList<String>();
+        lines.add("Display Scaling");
+        lines.add("---------------");
+        var mode = config.getDisplaySettingsMode();
+        if (mode == RenderedExportConfig.DisplaySettingsMode.RAW) {
+            lines.add("Scaling: none (raw pixel values; no display range applied)");
+        } else {
+            lines.add("Scaling: linear (each channel's display minimum to maximum mapped linearly"
+                    + " to the output); the export applies no gamma");
+            if (Double.isFinite(viewerGamma) && viewerGamma > 0 && viewerGamma != 1.0) {
+                lines.add("The QuPath viewer showed gamma " + formatExact(viewerGamma)
+                        + "; the export did not apply it.");
+            }
+            if (mode == RenderedExportConfig.DisplaySettingsMode.CURRENT_VIEWER
+                    || mode == RenderedExportConfig.DisplaySettingsMode.SAVED_PRESET) {
+                var captured = config.getCapturedDisplaySettings();
+                double g = captured == null ? Double.NaN : captured.getGamma();
+                if (Double.isFinite(g) && g > 0 && g != 1.0 && g != viewerGamma) {
+                    lines.add("The captured display settings record gamma " + formatExact(g)
+                            + "; the export did not apply it.");
+                }
+            }
+        }
+        if (manifest) {
+            lines.add("The display range used for each file and channel: "
+                    + ExportManifest.FILE_NAME);
+        }
+        lines.add("");
+        return lines;
+    }
+
+    /**
      * Lines recording where a panel put its legends.
      *
      * @param outcome what the panel did with each legend part, from the export
@@ -359,6 +435,25 @@ public class ExportMetadataWriter {
                                        int composedCells,
                                        int skipped,
                                        List<String> recordLines) {
+        writePanelInfo(config, sourceEntries, figureFile, figureWidth, figureHeight,
+                composedCells, skipped, recordLines, List.of());
+    }
+
+    /**
+     * As {@link #writePanelInfo(PanelExportConfig, List, File, int, int, int, int, List)},
+     * with lines written at the end of the file.
+     *
+     * @param endLines lines written after the source image list; empty for none
+     */
+    public static void writePanelInfo(PanelExportConfig config,
+                                       List<ProjectImageEntry<BufferedImage>> sourceEntries,
+                                       File figureFile,
+                                       int figureWidth,
+                                       int figureHeight,
+                                       int composedCells,
+                                       int skipped,
+                                       List<String> recordLines,
+                                       List<String> endLines) {
         if (figureFile == null) {
             return;
         }
@@ -434,6 +529,12 @@ public class ExportMetadataWriter {
             int idx = 1;
             for (var entry : sourceEntries) {
                 pw.println("  " + idx++ + ". " + entry.getImageName());
+            }
+            if (!endLines.isEmpty()) {
+                pw.println();
+                for (String line : endLines) {
+                    pw.println(line);
+                }
             }
 
             logger.info("Wrote panel figure info: {}", file.getAbsolutePath());

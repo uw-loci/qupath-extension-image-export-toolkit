@@ -352,7 +352,9 @@ By default, rendered exports apply per-image brightness/contrast and channel vis
 | **Global Matched (batch)** | Before exporting, reads every image being exported at 1/32 size and sets one display minimum and maximum per channel for each kind of image, leaving out **Saturation (%)** of the values at each end (default 0.1, up to 5). A kind is a pixel type plus channel names, so 8-bit RGB images and 16-bit single-channel images in one export each get their own ranges. Within a kind, the same pixel value then looks the same in every image, so use it for images readers will compare. Channel colors come from the first image of each kind. The generated script lists the selected images and matches them the same way. |
 | **Raw (No Adjustments)** | Exports raw pixel data with no display transforms. This was the only behavior prior to v0.2.1. |
 
-`export_info.txt` records the minimum and maximum used for each channel with **Current Viewer Settings**, **Saved Preset** and **Global Matched**. With **Per-Image Saved Settings** it records only that each image used its own, and a generated script reads them again when it runs, so prefer Global Matched or Current Viewer Settings for a figure you will publish.
+`export_info.txt` records the minimum and maximum used for each channel with **Current Viewer Settings**, **Saved Preset** and **Global Matched**. With **Per-Image Saved Settings** it says that each image used its own, and `export_manifest.csv` beside it lists the minimum and maximum each image was actually exported with (see *Metadata Sidecar Files*). A generated script reads the saved settings again when it runs, so prefer Global Matched or Current Viewer Settings for a figure you will publish.
+
+**Scaling.** In every mode except Raw, each channel's display minimum to maximum is mapped linearly to the output. QuIET does not apply gamma: if QuPath's viewer gamma (*Preferences > Viewer > Gamma*) is not 1, the viewer showed something the export does not, and `export_info.txt` and `export_manifest.csv` say so.
 
 </details>
 
@@ -770,13 +772,31 @@ All panel settings persist across QuPath sessions, like every other QuIET settin
 **Rendered, raw, and tiled exports** produce `export_info.txt` containing:
 - The QuIET and QuPath versions and the export time
 - Channel names and colors (fluorescence) or stain vectors (brightfield H&E/H-DAB)
-- Display settings: each channel's minimum and maximum for Current Viewer Settings, Saved Preset and Global Matched; for Per-Image Saved Settings only a note that each image used its own
+- Display settings: each channel's minimum and maximum for Current Viewer Settings, Saved Preset and Global Matched; for Per-Image Saved Settings a note that each image used its own (the ranges are in `export_manifest.csv`)
+- Display scaling (rendered exports): linear, and any viewer gamma the export did not apply
+- A suggested methods paragraph at the end (rendered exports; see below)
 - The map overlay: source, channel, colormap, color range and opacity (map overlays only)
 - Text and legends (rendered exports): text background and color, and each text element's settings
 - Pixel size with downsample factor, for example `Pixel Size: 0.5 um/px (downsample 1x from 0.5 um/px)`
 - Tile size and overlap (for tiled exports)
 
 **Panel / Montage exports** produce `panel_figure_info.txt` beside the figure: the versions, the layout, the recipe, the map overlay (for a map recipe), the recipe's text and legend settings, where each legend went (once beside the grid, or on every cell and why), and the source images in placement order.
+
+**Rendered and Panel / Montage exports** also write `export_manifest.csv` beside that file: one row per output file and displayed channel (for a panel, one group of rows per cell), to open in a spreadsheet. Each row gives:
+- the output file (and panel cell), the source image name, and its file (URI or path) with the file's size in bytes and last-modified time
+- the region exported (x, y, width, height in full-resolution pixels), the downsample, the source and output pixel size, and where the pixel size came from: `image file`, or `edited in QuPath` when it differs from what the file reported when QuPath opened it
+- the display mode, the channel name and color, and the display minimum and maximum actually used for that image and channel -- filled in for **Per-Image Saved Settings** too
+- the fraction of pixels below the minimum and above the maximum. These are measured on the exported region read at the export downsample, or coarser for large regions (at most about 4 million pixels); the `clipping_measured_at_downsample` column says at which downsample
+- the scaling (`linear`, with a note when the viewer gamma was not 1) and the scale bar length drawn
+- a brightfield RGB image has one row, with the channel color and clipping `not applicable`; a split-channel export has a row for the merged file and one for each channel file. A value QuIET could not read is written `not available`, never guessed.
+
+**Record SHA-256 of each source file** (last step, **Advanced** mode, Rendered and Panel / Montage only, off by default) adds each source file's SHA-256 checksum to the manifest, so a reader can confirm a figure came from a given file. Whole-slide files can be gigabytes, so this can take minutes; the progress shows under the progress bar, and each file is read once. Only files on this computer are hashed; for others, and for formats split over several files, only the file QuPath opens is hashed, or `not available` is written. Size and modified time are always written.
+
+**Suggested methods text.** `export_info.txt` (Rendered) and `panel_figure_info.txt` (Panel / Montage) end with a paragraph ready to paste into a methods section. Every sentence is built from a value QuIET set or read during this export: the QuPath and QuIET versions; the pixel size and downsample; the display mode and ranges (stated once when one range applied to every image, otherwise a pointer to `export_manifest.csv`); linear scaling and any gamma the export did not apply; channel colors or stain vectors; the classifier, map or object classes drawn; the scale bar length; the region rule; split channels; the output format and whether it is lossy; and, for a panel, that one recipe was applied to every cell and whether the cells share a scale. A sentence whose fact is unknown is left out. The text does not describe acquisition, sample preparation, analysis or later editing; add those yourself. From the export of two images:
+
+```
+Images were exported from QuPath 0.7.0 with QuIET 1.5.1 at 1 um/px (2x downsample of 0.5 um/px). Each file shows the whole image. Each image was displayed with its own saved display range, with linear scaling; the range used for each image and channel is listed in export_manifest.csv. Channels were shown in these colors: Channel 1 #FFFFFF. Scale bars represent 20 um. Files were written as PNG (lossless).
+```
 
 Images with different channel configurations are automatically grouped in the metadata file. Metadata writing never interrupts the export -- failures are logged but silently ignored.
 
@@ -802,6 +822,7 @@ What a script does not reproduce:
 - **SVG**: a script for an SVG export writes PNG, because SVG output needs QuIET.
 - **Per-Image Saved Settings**: the script reads each image's saved brightness and contrast when it runs, so a change you save later changes its output.
 - **Panel / Montage**: its script only records the settings (see the Panel / Montage section).
+- **`export_manifest.csv` and the suggested methods text**: a script writes neither; only an export run from the wizard does.
 - A classifier chosen as **(Active Overlay)** is the viewer's live classifier, not one saved in the project, so a script cannot load it; such an export is not added to the workflow history.
 
 Use the **Copy Script** or **Save Script...** buttons on the last step (shown in **Advanced** mode) to capture the generated script before or after running an export. When **Add to Workflow** is ticked (the default), the script is also added to each exported image's workflow history.
@@ -818,7 +839,8 @@ Exports are written to a configurable output directory. The default structure un
   exports/
     rendered/                # Rendered image exports
       image_001.png
-      export_info.txt        # Channel info, display settings, pixel size
+      export_info.txt        # Channel info, display settings, pixel size, methods text
+      export_manifest.csv    # Per file and channel: source, region, range used, clipping
     masks/                   # Label/mask exports
       image_001.png
       mask_legend.txt        # Label-to-class mapping, pixel size
@@ -835,6 +857,8 @@ Exports are written to a configurable output directory. The default structure un
         <image_name>_obj001.png
     panels/                  # Panel / Montage composed figures
       panel_figure.png
+      panel_figure_info.txt  # Layout, recipe, sources, methods text
+      export_manifest.csv    # Per cell: source, region, range used, clipping
 ```
 
 Tile names come from QuPath's `TileExporter`: when the downsample is not 1, `d=<downsample>,` comes first inside the brackets, and a label tile that would have the image tile's extension gets `-labelled` added. Other filenames are sanitized using QuPath's `GeneralTools.stripInvalidFilenameChars()` for cross-platform compatibility.
@@ -953,6 +977,10 @@ src/main/java/qupath/ext/quiet/
     InsetRenderer.java             # Magnified-inset / detail-panel renderer (Java2D utility)
     TextRenderUtils.java           # Shared text rendering (outlined text, font sizing)
     ExportMetadataWriter.java      # Metadata sidecar file writer
+    ExportManifest.java            # export_manifest.csv rows, clipping fractions, source SHA-256
+    ExportRecorder.java            # Builds manifest rows from an open image as the renderers draw it
+    AnnotationRegions.java         # The regions and file names of a per-annotation export
+    MethodsText.java               # The "Suggested methods text" paragraph
     GlobalDisplayRangeScanner.java # Global min/max display range computation
     ScriptGenerator.java           # Script generation dispatcher
     RenderedScriptGenerator.java   # Groovy script for rendered export

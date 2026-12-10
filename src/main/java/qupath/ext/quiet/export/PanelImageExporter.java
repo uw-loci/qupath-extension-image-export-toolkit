@@ -72,10 +72,22 @@ public final class PanelImageExporter {
         private final int figureWidth;
         private final int figureHeight;
         private final List<String> recordLines;
+        private final List<ExportManifest.Entry> manifestEntries;
+        private final double commonScale;
 
         PanelResult(File outputFile, int composedCells, int skipped,
                     List<String> errors, int figureWidth, int figureHeight,
                     List<String> recordLines) {
+            this(outputFile, composedCells, skipped, errors, figureWidth, figureHeight,
+                    recordLines, List.of(), Double.NaN);
+        }
+
+        PanelResult(File outputFile, int composedCells, int skipped,
+                    List<String> errors, int figureWidth, int figureHeight,
+                    List<String> recordLines, List<ExportManifest.Entry> manifestEntries,
+                    double commonScale) {
+            this.manifestEntries = List.copyOf(manifestEntries);
+            this.commonScale = commonScale;
             this.recordLines = List.copyOf(recordLines);
             this.outputFile = outputFile;
             this.composedCells = composedCells;
@@ -107,6 +119,16 @@ public final class PanelImageExporter {
 
         public List<String> getErrors() {
             return errors;
+        }
+
+        /** One manifest entry per composed cell, in placement order. */
+        public List<ExportManifest.Entry> getManifestEntries() {
+            return manifestEntries;
+        }
+
+        /** Microns per figure pixel shared by every cell; NaN if cells do not share one. */
+        public double getCommonScale() {
+            return commonScale;
         }
 
         public boolean hasErrors() {
@@ -218,6 +240,10 @@ public final class PanelImageExporter {
             }
         }
 
+        double viewerGamma = ExportRecorder.readViewerGamma();
+        String figureName = config.buildOutputFilename();
+        List<ExportManifest.Entry> cellEntries = new ArrayList<>();
+
         // Phase 1 -- render each image to a BufferedImage via the recipe.
         for (int i = 0; i < total; i++) {
             if (cancel != null && cancel.isCancelled()) {
@@ -251,6 +277,15 @@ public final class PanelImageExporter {
                 Map<String, String> metadata = readMetadata(entry, imageData);
                 rendered.add(new RenderedCell(name, cell.image(), metadata,
                         micronsPerPixel(imageData, config.getRecipeConfig()), cell.legend()));
+                try {
+                    cellEntries.add(ExportRecorder.panelCellEntry(imageData,
+                            cellConfig.getRecipeConfig(), figureName, name, rendered.size(),
+                            viewerGamma));
+                } catch (Exception e) {
+                    cellEntries.add(null);
+                    logger.warn("Could not record panel cell {} for the export manifest: {}",
+                            name, e.getMessage());
+                }
             } catch (IOException e) {
                 skipped++;
                 errors.add(name + ": " + e.getMessage());
@@ -329,6 +364,19 @@ public final class PanelImageExporter {
             cells.clear();
             throw oom;
         }
+        double common = PanelComposer.commonMicronsPerPixel(config, cells, cellWidth, cellHeight);
+        List<ExportManifest.Entry> manifestEntries = new ArrayList<>();
+        int placed = Math.min(cells.size(), config.getRows() * config.getCols());
+        for (int idx = 0; idx < placed && idx < cellEntries.size(); idx++) {
+            var entry = cellEntries.get(idx);
+            var img = cells.get(idx).getImage();
+            if (entry == null || img == null) {
+                continue;
+            }
+            manifestEntries.add(ExportRecorder.withPanelScale(entry, config, idx, placed,
+                    cellWidth, cellHeight, img.getWidth(), img.getHeight(),
+                    cells.get(idx).getMicronsPerPixel(), common));
+        }
         // Source cells are no longer needed once composed.
         rendered.clear();
         cells.clear();
@@ -364,7 +412,8 @@ public final class PanelImageExporter {
         }
         recordLines.addAll(ExportMetadataWriter.panelLegendLines(config, legendLines));
         return new PanelResult(outputFile, composedCellCount, skipped, errors,
-                figure.getWidth(), figure.getHeight(), recordLines);
+                figure.getWidth(), figure.getHeight(), recordLines, manifestEntries,
+                common > 0 ? common : Double.NaN);
     }
 
     /**
