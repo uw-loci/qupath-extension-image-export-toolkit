@@ -88,4 +88,29 @@ public final class PanelCellGeometry {
         double um = micronsPerPixel > 0 ? micronsPerPixel / scale : Double.NaN;
         return new Placement((cellWidth - w) / 2.0, (cellHeight - h) / 2.0, w, h, um);
     }
+
+    /**
+     * Place every image, at one shared scale when requested and every image has a pixel size.
+     *
+     * @param matchScale      true to draw every image at {@link #commonMicronsPerPixel}
+     * @param widths          image widths in pixels
+     * @param heights         image heights in pixels
+     * @param micronsPerPixel microns per image pixel, per image; NaN if unknown
+     * @return one placement per image
+     */
+    public static java.util.List<Placement> placeAll(CellFitMode mode, boolean matchScale,
+                                                     int cellWidth, int cellHeight,
+                                                     double[] widths, double[] heights,
+                                                     double[] micronsPerPixel) {
+        double common = matchScale
+                ? commonMicronsPerPixel(mode, cellWidth, cellHeight, widths, heights,
+                        micronsPerPixel)
+                : Double.NaN;
+        var placements = new java.util.ArrayList<Placement>();
+        for (int i = 0; i < widths.length; i++) {
+            placements.add(place(mode, cellWidth, cellHeight, widths[i], heights[i],
+                    micronsPerPixel[i], common));
+        }
+        return placements;
+    }
 }

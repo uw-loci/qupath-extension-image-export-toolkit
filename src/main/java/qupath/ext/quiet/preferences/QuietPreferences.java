@@ -477,6 +477,23 @@ public class QuietPreferences {
     private static final StringProperty panelTextBackground =
             PathPrefs.createPersistentPreference(PREFIX + "panel.textBackground", "AUTO");
 
+    private static final StringProperty panelJournal =
+            PathPrefs.createPersistentPreference(PREFIX + "panel.journal", "");
+    private static final StringProperty panelJournalColumn =
+            PathPrefs.createPersistentPreference(PREFIX + "panel.journalColumn", "");
+    private static final IntegerProperty panelFigureDpi =
+            PathPrefs.createPersistentPreference(PREFIX + "panel.figureDpi", 0);
+    private static final StringProperty panelCustomJournalColumn1 =
+            PathPrefs.createPersistentPreference(PREFIX + "panel.customJournal.column1Mm", "");
+    private static final StringProperty panelCustomJournalColumn2 =
+            PathPrefs.createPersistentPreference(PREFIX + "panel.customJournal.column2Mm", "");
+    private static final StringProperty panelCustomJournalMaxHeight =
+            PathPrefs.createPersistentPreference(PREFIX + "panel.customJournal.maxHeightMm", "");
+    private static final StringProperty panelCustomJournalMinFont =
+            PathPrefs.createPersistentPreference(PREFIX + "panel.customJournal.minFontPt", "");
+    private static final StringProperty panelCustomJournalMinDpi =
+            PathPrefs.createPersistentPreference(PREFIX + "panel.customJournal.minDpi", "");
+
     private static final StringProperty panelScaleBarMode =
             PathPrefs.createPersistentPreference(PREFIX + "panel.scaleBar.mode", "NONE");
 
@@ -1072,6 +1089,29 @@ public class QuietPreferences {
 
     public static String getPanelLegendMode() { return panelLegendMode.get(); }
     public static void setPanelLegendMode(String value) { panelLegendMode.set(value != null ? value : "RIGHT"); }
+
+    /** Chosen journal id; empty means none. */
+    public static String getPanelJournal() { return panelJournal.get(); }
+    public static void setPanelJournal(String value) { panelJournal.set(value != null ? value : ""); }
+
+    public static String getPanelJournalColumn() { return panelJournalColumn.get(); }
+    public static void setPanelJournalColumn(String value) { panelJournalColumn.set(value != null ? value : ""); }
+
+    /** Figure resolution for the journal check; 0 means not set. */
+    public static int getPanelFigureDpi() { return panelFigureDpi.get(); }
+    public static void setPanelFigureDpi(int value) { panelFigureDpi.set(Math.max(0, value)); }
+
+    /** Custom journal values as typed; empty means not set. */
+    public static String getPanelCustomJournalColumn1() { return panelCustomJournalColumn1.get(); }
+    public static void setPanelCustomJournalColumn1(String value) { panelCustomJournalColumn1.set(value != null ? value : ""); }
+    public static String getPanelCustomJournalColumn2() { return panelCustomJournalColumn2.get(); }
+    public static void setPanelCustomJournalColumn2(String value) { panelCustomJournalColumn2.set(value != null ? value : ""); }
+    public static String getPanelCustomJournalMaxHeight() { return panelCustomJournalMaxHeight.get(); }
+    public static void setPanelCustomJournalMaxHeight(String value) { panelCustomJournalMaxHeight.set(value != null ? value : ""); }
+    public static String getPanelCustomJournalMinFont() { return panelCustomJournalMinFont.get(); }
+    public static void setPanelCustomJournalMinFont(String value) { panelCustomJournalMinFont.set(value != null ? value : ""); }
+    public static String getPanelCustomJournalMinDpi() { return panelCustomJournalMinDpi.get(); }
+    public static void setPanelCustomJournalMinDpi(String value) { panelCustomJournalMinDpi.set(value != null ? value : ""); }
 
     public static String getPanelTextBackground() { return panelTextBackground.get(); }
     public static void setPanelTextBackground(String value) { panelTextBackground.set(value != null ? value : "AUTO"); }

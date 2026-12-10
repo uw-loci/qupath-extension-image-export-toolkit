@@ -694,6 +694,18 @@ A scale bar set in a Rendered recipe is drawn on each image *before* fitting, so
 
 **Text background** in the same section applies the Outline, Box or Auto style to the panel letters and the montage's scale bars.
 
+**Journal figure rules (Advanced mode)** -- the **Journal figure rules** section of Step 3 checks the figure against a journal's width, height, text size and resolution rules. Choose a journal (**None**, the default, turns the check off) and, where the journal gives several widths, a column type. Under it QuIET shows the journal's guidelines link and the date the values were read, and names any rule the journal's page does not state; those are not checked. Journals change their rules, so the link is the authority.
+
+The layout is measured in pixels, so the check needs the **Figure resolution (dpi)** you will print or place the figure at (0 = not set; with 0 the advice only asks for it). QuIET converts the figure's width and height to millimeters and the smallest text of each kind (captions, the shared legend, panel letters, scale bar labels) to points at that resolution, and compares them with the journal's values. Results appear as advice under **Cell size and scale bar**: what fails, by how much, and the size that would pass (for example, "at most 1051 px wide" or "a font of at least 21 px"). The dpi is used only for the check and the record; QuIET does not write it into the image file. **Custom** takes the widths (as maximums), maximum height, minimum text size and minimum resolution you type; an empty box is not checked, and the values are remembered. When a journal is chosen, `panel_figure_info.txt` records the journal, the rule values used, the link, the date accessed and the result of each check, computed on the figure as written.
+
+| Journal | Guidelines page | Accessed | What QuIET checks |
+|---|---|---|---|
+| Nature | https://www.nature.com/nature/for-authors/final-submission | 2026-12-10 | width (89 mm single, 120-136 mm one and a half, 183 mm double column), height (page depth 247 mm), text at least 5 pt, photographic images at least 300 dpi |
+| PLOS ONE, PLOS Biology | https://journals.plos.org/plosone/s/figures (the PLOS Biology page, https://journals.plos.org/plosbiology/s/figures, states the same values) | 2026-12-10 | width 66.8 to 190.5 mm, height at most 222.3 mm, text at least 8 pt, resolution at least 300 dpi |
+| eLife | https://elife-rp.msubmit.net/html/elife-rp_author_instructions.html | 2026-12-10 | width at least 100 mm (200 mm for a full typeset page), resolution at least 300 dpi |
+
+Science and Cell are not included: their guideline pages could not be read when these values were collected, and QuIET does not use values it has not read from the journal's own page. These are the mechanical rules only. A journal may also ask for a file format, color mode, fonts, or other things QuIET does not check, and a pass here is not a statement that a submission will be accepted. The check covers the text QuIET draws on the figure; text inside a cell that the recipe itself drew (for example the recipe's own legend on every cell) is not measured. A shared legend's width is included in the size only in the exported record, not in the live estimate.
+
 The **Layout preview** window uses the same placement and scale-bar arithmetic as the export, so each cell shows where its image lands, at what scale, and with which bar. Point at a panel to read its image name, microns per figure pixel, visible image size and scale-bar length; enlarge the window to see each cell bigger.
 
 **Reading the size estimate** -- Step 3 shows the composed pixel dimensions (from grid x cell size x gutters) and a rough output file-size estimate. The file-size figure is an estimate and varies with image content.
@@ -759,6 +771,7 @@ All panel settings persist across QuPath sessions, like every other QuIET settin
 | **Scale bar** | Drawn after fitting: none, every cell, or last cell only; corner, length, color, font size, bold |
 | **Legend** | A Rendered recipe's legends: once right of or below the grid (when true for every cell), on every cell, or none |
 | **Text background** | Outline, Box or Auto for the panel letters and scale bars |
+| **Journal figure rules** | Advanced mode: check the figure against a journal's width, height, text size and resolution (see *Journal figure rules*) |
 | **Captions** | Optional per-image filename caption plus metadata lines, drawn above or below each panel |
 | **Panel labels** | Optional per-cell label inside the image area: A,B,C / a,b,c / 1,2,3, configurable corner, font size, bold, color |
 | **Format** | PNG, TIFF, JPEG, OME-TIFF, OME-TIFF Pyramid, SVG -- restricted to OME-TIFF at or above 100 megapixels |

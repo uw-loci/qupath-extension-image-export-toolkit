@@ -6,6 +6,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 
+import qupath.ext.quiet.journal.JournalSelection;
 import qupath.lib.common.GeneralTools;
 
 /**
@@ -113,6 +114,8 @@ public class PanelExportConfig {
     private final boolean scaleBarBold;
     private final LegendMode legendMode;
     private final TextBackground textBackground;
+    private final int figureDpi;
+    private final JournalSelection journal;
 
     private PanelExportConfig(Builder b) {
         this.recipeCategory = b.recipeCategory;
@@ -149,6 +152,8 @@ public class PanelExportConfig {
         this.scaleBarBold = b.scaleBarBold;
         this.legendMode = b.legendMode;
         this.textBackground = b.textBackground;
+        this.figureDpi = b.figureDpi;
+        this.journal = b.journal;
     }
 
     public ExportCategory getRecipeCategory() {
@@ -320,6 +325,16 @@ public class PanelExportConfig {
         return textBackground;
     }
 
+    /** The resolution the figure is meant to be printed at; 0 means not set. */
+    public int getFigureDpi() {
+        return figureDpi;
+    }
+
+    /** The journal rules the figure is checked against, or null for none. */
+    public JournalSelection getJournal() {
+        return journal;
+    }
+
     public boolean hasPanelLabel() {
         return panelLabelStyle != null
                 && panelLabelStyle != PanelLabelRenderer.PanelLabelStyle.NONE;
@@ -402,7 +417,9 @@ public class PanelExportConfig {
                 .scaleBarFontSize(scaleBarFontSize)
                 .scaleBarBold(scaleBarBold)
                 .legendMode(legendMode)
-                .textBackground(textBackground);
+                .textBackground(textBackground)
+                .figureDpi(figureDpi)
+                .journal(journal);
     }
 
     /**
@@ -445,6 +462,8 @@ public class PanelExportConfig {
         private boolean scaleBarBold = true;
         private LegendMode legendMode = LegendMode.RIGHT;
         private TextBackground textBackground = TextBackground.AUTO;
+        private int figureDpi = 0;
+        private JournalSelection journal;
 
         public Builder recipeCategory(ExportCategory c) {
             this.recipeCategory = c;
@@ -603,6 +622,16 @@ public class PanelExportConfig {
 
         public Builder legendMode(LegendMode mode) {
             this.legendMode = mode;
+            return this;
+        }
+
+        public Builder figureDpi(int dpi) {
+            this.figureDpi = Math.max(0, dpi);
+            return this;
+        }
+
+        public Builder journal(JournalSelection selection) {
+            this.journal = selection;
             return this;
         }
 
