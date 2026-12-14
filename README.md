@@ -102,6 +102,7 @@ Every single-image export also generates a **Groovy script** that you can copy, 
 - With a target DPI, `export_info.txt` now gives the resolution actually used. Up to 1.5.1 its header gave the configured downsample.
 - Switching from Simple to Advanced shows the **Split Channel Export** and **Split Stains** sections straight away. Up to 1.5.1 they appeared only after reopening the wizard.
 - `panel_figure_info.txt` gives the caption font size in pixels, its real unit. Up to 1.5.1 it said "pt".
+- **Object Crops** reports crops that were not written. Up to 1.5.1, when the chosen format could not hold an image's crops (for example a 5-channel fluorescence image as PNG), no file was written and the image was still counted as exported. That image is now listed as failed, with the format, the channel count and the bit depth, and a copied script stops with the same message. A crop that could not be read is reported the same way. Brightfield (RGB) crops are written as before.
 - Panel recipes saved by 1.5.1 and earlier keep loading.
 
 **v1.5.0** -- Readable text, one legend per panel, and legends for the objects drawn:
@@ -660,6 +661,8 @@ Export **one small image per detected object**, organized by class, for training
 | **Label format** | Organize by subdirectory per class, or filename prefix |
 | **Classification filter** | Select/deselect which classifications to export |
 | **Format** | PNG, TIFF, JPEG |
+
+These formats hold brightfield (RGB) crops. They may not hold the crops of a fluorescence or other multichannel image; when a crop cannot be written, the export of that image fails and the message gives the format, the channel count and the bit depth.
 
 Output structure depends on the label format:
 

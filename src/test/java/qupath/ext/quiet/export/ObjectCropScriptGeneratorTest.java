@@ -160,4 +160,45 @@ class ObjectCropScriptGeneratorTest {
         assertTrue(script.contains("Exported"),
                 "Script should contain export summary");
     }
+
+    /** The lines of the generated script that write one crop, from the format name to the counter. */
+    private String writeBlock() {
+        var config = new ObjectCropConfig.Builder()
+                .outputDirectory(tempDir)
+                .build();
+        String script = ScriptGenerator.generate(ExportCategory.OBJECT_CROPS, config);
+        int start = script.indexOf("    String fmt = ");
+        int end = script.indexOf("    exported++");
+        assertTrue(start >= 0 && end > start, "write block not found in the generated script");
+        return script.substring(start, end);
+    }
+
+    private Object runWriteBlock(java.awt.image.BufferedImage crop, String imageFormat, File outputFile) {
+        var binding = new groovy.lang.Binding();
+        binding.setVariable("crop", crop);
+        binding.setVariable("imageFormat", imageFormat);
+        binding.setVariable("outputFile", outputFile);
+        binding.setVariable("exported", 0);
+        return new groovy.lang.GroovyShell(binding).evaluate("import javax.imageio.ImageIO\n" + writeBlock());
+    }
+
+    @Test
+    void testScriptWritesACropTheFormatCanHold() {
+        File out = new File(tempDir, "rgb.png");
+        runWriteBlock(new java.awt.image.BufferedImage(16, 16, java.awt.image.BufferedImage.TYPE_INT_RGB), "png", out);
+        assertTrue(out.isFile());
+    }
+
+    @Test
+    void testScriptFailsWhenACropIsNotWritten() {
+        File out = new File(tempDir, "five.png");
+        var crop = ObjectCropExporterTest.multichannel(5);
+
+        Exception e = assertThrows(java.io.IOException.class, () -> runWriteBlock(crop, "png", out));
+
+        assertTrue(e.getMessage().contains("PNG"), e.getMessage());
+        assertTrue(e.getMessage().contains("5 channels"), e.getMessage());
+        assertTrue(e.getMessage().contains("16-bit"), e.getMessage());
+        assertFalse(out.exists());
+    }
 }

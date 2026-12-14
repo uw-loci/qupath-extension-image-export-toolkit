@@ -3,8 +3,10 @@ package qupath.ext.quiet.export;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.IOException;
+import java.nio.file.Files;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 
@@ -41,8 +43,9 @@ public class ObjectCropExporter {
      * @param imageData the image data (caller is responsible for closing)
      * @param config    the crop configuration
      * @param entryName the image entry name (used for filename generation)
-     * @return the number of crops successfully exported
-     * @throws Exception if a critical error occurs
+     * @return the number of crops written
+     * @throws Exception if any crop could not be read or written; crops
+     *                   written before the failure stay on disk
      */
     public static int exportObjectCrops(ImageData<BufferedImage> imageData,
                                          ObjectCropConfig config,
@@ -72,6 +75,8 @@ public class ObjectCropExporter {
         int paddingScaled = (int) Math.round(config.getPadding() * downsample);
 
         int exported = 0;
+        int notRead = 0;
+        String firstReadFailure = null;
         Map<String, Integer> classCounters = new HashMap<>();
 
         for (var obj : objects) {
@@ -94,30 +99,73 @@ public class ObjectCropExporter {
 
             if (w <= 0 || h <= 0) continue;
 
+            BufferedImage crop;
             try {
                 var region = RegionRequest.createInstance(
                         server.getPath(), downsample, x, y, w, h);
-                BufferedImage crop = server.readRegion(region);
-
-                String className = ClassNames.displayName(obj);
-                int idx = classCounters.merge(className, 1, Integer::sum);
-
-                File outputFile = config.resolveOutputFile(entryName, className, idx);
-                outputFile.getParentFile().mkdirs();
-
-                String formatName = config.getFormat().getExtension();
-                if ("tif".equals(formatName)) formatName = "tiff";
-                ImageIO.write(crop, formatName, outputFile);
-                exported++;
-
+                crop = server.readRegion(region);
+                if (crop == null) {
+                    throw new IOException("the image returned no pixels for " + region);
+                }
             } catch (Exception e) {
-                logger.warn("Failed to export crop for object in {}: {}",
-                        entryName, e.getMessage());
+                notRead++;
+                if (firstReadFailure == null) {
+                    firstReadFailure = e.getMessage() == null ? e.toString() : e.getMessage();
+                    logger.error("Could not read an object crop in {}", entryName, e);
+                }
+                continue;
             }
+
+            String className = ClassNames.displayName(obj);
+            int idx = classCounters.merge(className, 1, Integer::sum);
+
+            File outputFile = config.resolveOutputFile(entryName, className, idx);
+            outputFile.getParentFile().mkdirs();
+
+            String formatName = config.getFormat().getExtension();
+            if ("tif".equals(formatName)) formatName = "tiff";
+            try {
+                writeCrop(crop, formatName, outputFile);
+            } catch (IOException e) {
+                logger.error("Stopped the object crop export of {} after {} crops", entryName, exported, e);
+                throw new IOException(e.getMessage() + " (" + exported + " crops written before this one)", e);
+            }
+            exported++;
         }
 
         logger.info("Exported {} object crops for: {}", exported, entryName);
+        if (notRead > 0) {
+            throw new IOException(notRead + " of " + (exported + notRead)
+                    + " object crops could not be read and were not written; first reason: " + firstReadFailure);
+        }
         return exported;
+    }
+
+    /**
+     * Write one crop, failing when no file results.
+     *
+     * @param crop       the pixels to write
+     * @param formatName the ImageIO format name ("png", "tiff", "jpg")
+     * @param outputFile the file to write
+     * @throws IOException if the format cannot hold the crop or the write fails;
+     *                     the message gives the channel count and bit depth
+     */
+    static void writeCrop(BufferedImage crop, String formatName, File outputFile) throws IOException {
+        String format = formatName.toUpperCase(Locale.ROOT);
+        String shape = crop.getRaster().getNumBands() + " channels, "
+                + crop.getSampleModel().getSampleSize(0) + "-bit";
+        boolean written;
+        try {
+            written = ImageIO.write(crop, formatName, outputFile);
+        } catch (IOException | RuntimeException e) {
+            Files.deleteIfExists(outputFile.toPath());
+            throw new IOException("Could not write a " + format + " crop (" + shape + ") to "
+                    + outputFile + ": " + (e.getMessage() == null ? e.toString() : e.getMessage()), e);
+        }
+        if (!written) {
+            throw new IOException(format + " cannot hold this crop (" + shape
+                    + "); no file was written: " + outputFile);
+        }
     }
 
     /**

@@ -145,7 +145,12 @@ class ObjectCropScriptGenerator {
         appendLine(sb, "    outputFile.getParentFile().mkdirs()");
         appendLine(sb, "");
         appendLine(sb, "    String fmt = imageFormat == 'tif' ? 'tiff' : imageFormat");
-        appendLine(sb, "    ImageIO.write(crop, fmt, outputFile)");
+        appendLine(sb, "    if (!ImageIO.write(crop, fmt, outputFile)) {");
+        appendLine(sb, "        throw new IOException(fmt.toUpperCase(Locale.ROOT) + ' cannot hold this crop ('");
+        appendLine(sb, "                + crop.getRaster().getNumBands() + ' channels, '");
+        appendLine(sb, "                + crop.getSampleModel().getSampleSize(0) + '-bit); no file was written: '");
+        appendLine(sb, "                + outputFile + ' (' + exported + ' crops written before this one)')");
+        appendLine(sb, "    }");
         appendLine(sb, "    exported++");
         appendLine(sb, "}");
         appendLine(sb, "");
