@@ -16,6 +16,8 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import qupath.lib.images.ImageData;
+import qupath.lib.images.servers.ImageServer;
+import qupath.lib.images.writers.ImageWriterTools;
 import qupath.lib.objects.PathCellObject;
 import qupath.lib.objects.PathDetectionObject;
 import qupath.lib.objects.PathObject;
@@ -69,6 +71,12 @@ public class ObjectCropExporter {
             return 0;
         }
 
+        // RGB crops are written by ImageIO; other images need QuPath's TIFF writer.
+        boolean rgb = server.isRGB();
+        if (!rgb) {
+            requireTiffForNonRgb(server.nChannels(), server.getPixelType().getBitsPerPixel(), config.getFormat());
+        }
+
         int serverW = server.getWidth();
         int serverH = server.getHeight();
         int halfCrop = (int) Math.round((config.getCropSize() / 2.0) * downsample);
@@ -99,10 +107,23 @@ public class ObjectCropExporter {
 
             if (w <= 0 || h <= 0) continue;
 
+            var region = RegionRequest.createInstance(
+                    server.getPath(), downsample, x, y, w, h);
+
+            if (!rgb) {
+                File outputFile = nextOutputFile(config, entryName, obj, classCounters);
+                try {
+                    writeRegionAsTiff(server, region, outputFile);
+                } catch (IOException e) {
+                    logger.error("Stopped the object crop export of {} after {} crops", entryName, exported, e);
+                    throw new IOException(e.getMessage() + " (" + exported + " crops written before this one)", e);
+                }
+                exported++;
+                continue;
+            }
+
             BufferedImage crop;
             try {
-                var region = RegionRequest.createInstance(
-                        server.getPath(), downsample, x, y, w, h);
                 crop = server.readRegion(region);
                 if (crop == null) {
                     throw new IOException("the image returned no pixels for " + region);
@@ -116,11 +137,7 @@ public class ObjectCropExporter {
                 continue;
             }
 
-            String className = ClassNames.displayName(obj);
-            int idx = classCounters.merge(className, 1, Integer::sum);
-
-            File outputFile = config.resolveOutputFile(entryName, className, idx);
-            outputFile.getParentFile().mkdirs();
+            File outputFile = nextOutputFile(config, entryName, obj, classCounters);
 
             String formatName = config.getFormat().getExtension();
             if ("tif".equals(formatName)) formatName = "tiff";
@@ -139,6 +156,61 @@ public class ObjectCropExporter {
                     + " object crops could not be read and were not written; first reason: " + firstReadFailure);
         }
         return exported;
+    }
+
+    /**
+     * The file for the next crop of an object's class, with its folder created.
+     *
+     * @param config        the crop configuration
+     * @param entryName     the image entry name
+     * @param obj           the object being cropped
+     * @param classCounters crops numbered so far, by class name; updated
+     * @return the output file
+     */
+    private static File nextOutputFile(ObjectCropConfig config, String entryName, PathObject obj,
+                                       Map<String, Integer> classCounters) {
+        String className = ClassNames.displayName(obj);
+        int idx = classCounters.merge(className, 1, Integer::sum);
+        File outputFile = config.resolveOutputFile(entryName, className, idx);
+        outputFile.getParentFile().mkdirs();
+        return outputFile;
+    }
+
+    /**
+     * Refuse a format that cannot hold the crops of an image that is not RGB.
+     *
+     * @param nChannels    channel count of the image
+     * @param bitsPerPixel bits per channel of the image
+     * @param format       the chosen output format
+     * @throws IOException if the format is not TIFF; the message says to pick TIFF
+     */
+    static void requireTiffForNonRgb(int nChannels, int bitsPerPixel, OutputFormat format) throws IOException {
+        if (format != OutputFormat.TIFF) {
+            throw new IOException(format + " cannot hold the object crops of this image (" + nChannels
+                    + " channels, " + bitsPerPixel + "-bit, not RGB). Choose TIFF as the format: it keeps"
+                    + " every channel, the bit depth, the channel names and the pixel size.");
+        }
+    }
+
+    /**
+     * Write one region of an image that is not RGB as a TIFF holding every
+     * channel at the image's bit depth, with channel names and pixel size.
+     *
+     * @param server     the image
+     * @param region     the region to write
+     * @param outputFile the .tif file to write
+     * @throws IOException if the region cannot be read or written; a partial file is removed
+     */
+    static void writeRegionAsTiff(ImageServer<BufferedImage> server, RegionRequest region, File outputFile)
+            throws IOException {
+        try {
+            ImageWriterTools.writeImageRegion(server, region, outputFile.getAbsolutePath());
+        } catch (IOException | RuntimeException e) {
+            Files.deleteIfExists(outputFile.toPath());
+            throw new IOException("Could not write a TIFF crop (" + server.nChannels() + " channels, "
+                    + server.getPixelType().getBitsPerPixel() + "-bit) to " + outputFile + ": "
+                    + (e.getMessage() == null ? e.toString() : e.getMessage()), e);
+        }
     }
 
     /**

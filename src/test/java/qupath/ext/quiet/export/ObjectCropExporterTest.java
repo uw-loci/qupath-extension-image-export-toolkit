@@ -79,30 +79,120 @@ class ObjectCropExporterTest {
     }
 
     @Test
-    void cropsTheFormatCannotHoldFailWithTheReason() throws Exception {
-        var imageData = imageDataWithDetections(multichannel(5), 3);
+    void rgbCropsAreByteIdenticalToAPlainImageIoWrite() throws Exception {
+        var img = new BufferedImage(64, 64, BufferedImage.TYPE_INT_RGB);
+        var random = new java.util.Random(7);
+        for (int y = 0; y < 64; y++)
+            for (int x = 0; x < 64; x++)
+                img.setRGB(x, y, random.nextInt(0x1000000));
+        var imageData = imageDataWithDetections(img, 1);
+        var server = imageData.getServer();
+        // Detection centroid (24, 24), crop size 16: the region the exporter reads.
+        var region = qupath.lib.regions.RegionRequest.createInstance(server.getPath(), 1.0, 16, 16, 16, 16);
 
-        IOException e = assertThrows(IOException.class,
-                () -> ObjectCropExporter.exportObjectCrops(imageData, config(OutputFormat.PNG), "img"));
+        for (OutputFormat format : new OutputFormat[] {OutputFormat.PNG, OutputFormat.TIFF, OutputFormat.JPEG}) {
+            var cfg = config(format);
+            assertEquals(1, ObjectCropExporter.exportObjectCrops(imageData, cfg, "img"));
+            File written = cfg.resolveOutputFile("img", "Unclassified", 1);
+            File expected = new File(tempDir, "expected." + format.getExtension());
+            String name = format == OutputFormat.TIFF ? "tiff" : format.getExtension();
+            assertTrue(javax.imageio.ImageIO.write(server.readRegion(region), name, expected));
+            org.junit.jupiter.api.Assertions.assertArrayEquals(
+                    Files.readAllBytes(expected.toPath()), Files.readAllBytes(written.toPath()), format.name());
+        }
+    }
 
-        String msg = e.getMessage();
-        assertTrue(msg.contains("PNG"), msg);
-        assertTrue(msg.contains("5 channels"), msg);
-        assertTrue(msg.contains("16-bit"), msg);
-        assertEquals(0, filesWritten());
+    /** A 5-channel 16-bit image with named channels, a 0.5 um pixel and a distinct value per channel and pixel. */
+    private static ImageData<BufferedImage> fluorescenceWithDetections(int nDetections) {
+        BufferedImage img = multichannel(5);
+        for (int c = 0; c < 5; c++)
+            for (int y = 0; y < 64; y++)
+                for (int x = 0; x < 64; x++)
+                    img.getRaster().setSample(x, y, c, 1000 * (c + 1) + 64 * y + x);
+        var imageData = imageDataWithDetections(img, nDetections);
+        var server = imageData.getServer();
+        var channels = new java.util.ArrayList<ImageChannel>();
+        String[] names = {"DAPI", "CD3", "CD8", "PanCK", "Ki67"};
+        for (int c = 0; c < 5; c++)
+            channels.add(ImageChannel.getInstance(names[c], ImageChannel.getDefaultChannelColor(c)));
+        server.setMetadata(new qupath.lib.images.servers.ImageServerMetadata.Builder(server.getMetadata())
+                .channels(channels)
+                .pixelSizeMicrons(0.5, 0.5)
+                .build());
+        return imageData;
     }
 
     @Test
-    void cropsWhoseWriterThrowsFailWithTheReasonAndLeaveNoFile() throws Exception {
-        // The Java TIFF writer rejects QuPath's multichannel color model with an exception.
-        var imageData = imageDataWithDetections(multichannel(5), 3);
+    void fluorescenceCropsAsTiffKeepChannelsBitDepthNamesAndPixelSize() throws Exception {
+        var imageData = fluorescenceWithDetections(3);
+        var cfg = config(OutputFormat.TIFF);
+
+        int exported = ObjectCropExporter.exportObjectCrops(imageData, cfg, "img");
+
+        assertEquals(3, exported);
+        assertEquals(3, filesWritten());
+        File written = cfg.resolveOutputFile("img", "Unclassified", 1);
+        assertTrue(written.getName().endsWith(".tif"), written.getName());
+        try (var back = new qupath.imagej.images.servers.ImageJServer(written.toURI())) {
+            assertEquals(5, back.nChannels());
+            assertEquals(qupath.lib.images.servers.PixelType.UINT16, back.getPixelType());
+            assertEquals(16, back.getWidth());
+            assertEquals(16, back.getHeight());
+            assertEquals(0.5, back.getPixelCalibration().getPixelWidthMicrons(), 1e-9);
+            assertEquals(0.5, back.getPixelCalibration().getPixelHeightMicrons(), 1e-9);
+            assertEquals(java.util.List.of("DAPI", "CD3", "CD8", "PanCK", "Ki67"),
+                    back.getMetadata().getChannels().stream().map(ImageChannel::getName).toList());
+            var pixels = back.readRegion(qupath.lib.regions.RegionRequest.createInstance(back)).getRaster();
+            // First detection: centroid (24, 24), so the crop starts at (16, 16).
+            for (int c = 0; c < 5; c++)
+                for (int y = 0; y < 16; y++)
+                    for (int x = 0; x < 16; x++)
+                        assertEquals(1000 * (c + 1) + 64 * (y + 16) + (x + 16), pixels.getSample(x, y, c),
+                                "channel " + c + " at " + x + "," + y);
+        }
+    }
+
+    @Test
+    void fluorescenceCropsAtADownsampleRecordTheLargerPixelSize() throws Exception {
+        var imageData = fluorescenceWithDetections(1);
+        var cfg = new ObjectCropConfig.Builder()
+                .cropSize(16).downsample(2.0).format(OutputFormat.TIFF).outputDirectory(tempDir).build();
+
+        assertEquals(1, ObjectCropExporter.exportObjectCrops(imageData, cfg, "img"));
+
+        try (var back = new qupath.imagej.images.servers.ImageJServer(
+                cfg.resolveOutputFile("img", "Unclassified", 1).toURI())) {
+            assertEquals(16, back.getWidth());
+            assertEquals(1.0, back.getPixelCalibration().getPixelWidthMicrons(), 1e-9);
+        }
+    }
+
+    @Test
+    void fluorescenceCropsAsPngOrJpegAreRefusedBeforeAnyCropWithAdviceToPickTiff() throws Exception {
+        for (OutputFormat format : new OutputFormat[] {OutputFormat.PNG, OutputFormat.JPEG}) {
+            var imageData = fluorescenceWithDetections(3);
+
+            IOException e = assertThrows(IOException.class,
+                    () -> ObjectCropExporter.exportObjectCrops(imageData, config(format), "img"));
+
+            String msg = e.getMessage();
+            assertTrue(msg.contains("TIFF"), msg);
+            assertTrue(msg.contains("5 channels"), msg);
+            assertTrue(msg.contains("16-bit"), msg);
+            assertEquals(0, filesWritten());
+            assertTrue(tempDir.list().length == 0, "no class folder is created before the refusal");
+        }
+    }
+
+    @Test
+    void aCropTheWriterCannotHoldFailsWithTheReason() {
+        File out = new File(tempDir, "five.png");
 
         IOException e = assertThrows(IOException.class,
-                () -> ObjectCropExporter.exportObjectCrops(imageData, config(OutputFormat.TIFF), "img"));
+                () -> ObjectCropExporter.writeCrop(multichannel(5), "png", out));
 
-        String msg = e.getMessage();
-        assertTrue(msg.contains("TIFF"), msg);
-        assertTrue(msg.contains("5 channels"), msg);
-        assertEquals(0, filesWritten());
+        assertTrue(e.getMessage().contains("PNG"), e.getMessage());
+        assertTrue(e.getMessage().contains("5 channels"), e.getMessage());
+        assertTrue(!out.exists());
     }
 }

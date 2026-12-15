@@ -33,6 +33,7 @@ class ObjectCropScriptGenerator {
 
         // Imports
         appendLine(sb, "import javax.imageio.ImageIO");
+        appendLine(sb, "import qupath.lib.images.writers.ImageWriterTools");
         appendLine(sb, "import qupath.lib.regions.RegionRequest");
         appendLine(sb, "");
 
@@ -97,6 +98,16 @@ class ObjectCropScriptGenerator {
         appendLine(sb, "println \"Found ${objects.size()} objects to export\"");
         appendLine(sb, "");
 
+        appendLine(sb, "// RGB crops are written by ImageIO; other images need QuPath's TIFF writer");
+        appendLine(sb, "boolean rgb = server.isRGB()");
+        appendLine(sb, "if (!rgb && imageFormat != 'tif' && !objects.isEmpty()) {");
+        appendLine(sb, "    throw new IOException(imageFormat.toUpperCase(Locale.ROOT) + ' cannot hold the object crops of this image ('");
+        appendLine(sb, "            + server.nChannels() + ' channels, ' + server.getPixelType().getBitsPerPixel()");
+        appendLine(sb, "            + '-bit, not RGB). Set imageFormat to \\'tif\\': TIFF keeps every channel, the bit depth,'");
+        appendLine(sb, "            + ' the channel names and the pixel size.')");
+        appendLine(sb, "}");
+        appendLine(sb, "");
+
         // Output directory
         appendLine(sb, "def outDir = new File(outputDir)");
         appendLine(sb, "outDir.mkdirs()");
@@ -123,7 +134,7 @@ class ObjectCropScriptGenerator {
         appendLine(sb, "    if (w <= 0 || h <= 0) continue");
         appendLine(sb, "");
         appendLine(sb, "    def region = RegionRequest.createInstance(server.getPath(), downsample, x, y, w, h)");
-        appendLine(sb, "    def crop = server.readRegion(region)");
+        appendLine(sb, "    def crop = rgb ? server.readRegion(region) : null");
         appendLine(sb, "");
         appendLine(sb, "    String className = (obj.getPathClass() != null) ? obj.getPathClass().toString() : 'Unclassified'");
         appendLine(sb, "    String safeClass = qupath.lib.common.GeneralTools.stripInvalidFilenameChars(className)");
@@ -144,12 +155,22 @@ class ObjectCropScriptGenerator {
         appendLine(sb, "    }");
         appendLine(sb, "    outputFile.getParentFile().mkdirs()");
         appendLine(sb, "");
-        appendLine(sb, "    String fmt = imageFormat == 'tif' ? 'tiff' : imageFormat");
-        appendLine(sb, "    if (!ImageIO.write(crop, fmt, outputFile)) {");
-        appendLine(sb, "        throw new IOException(fmt.toUpperCase(Locale.ROOT) + ' cannot hold this crop ('");
-        appendLine(sb, "                + crop.getRaster().getNumBands() + ' channels, '");
-        appendLine(sb, "                + crop.getSampleModel().getSampleSize(0) + '-bit); no file was written: '");
-        appendLine(sb, "                + outputFile + ' (' + exported + ' crops written before this one)')");
+        appendLine(sb, "    if (rgb) {");
+        appendLine(sb, "        String fmt = imageFormat == 'tif' ? 'tiff' : imageFormat");
+        appendLine(sb, "        if (!ImageIO.write(crop, fmt, outputFile)) {");
+        appendLine(sb, "            throw new IOException(fmt.toUpperCase(Locale.ROOT) + ' cannot hold this crop ('");
+        appendLine(sb, "                    + crop.getRaster().getNumBands() + ' channels, '");
+        appendLine(sb, "                    + crop.getSampleModel().getSampleSize(0) + '-bit); no file was written: '");
+        appendLine(sb, "                    + outputFile + ' (' + exported + ' crops written before this one)')");
+        appendLine(sb, "        }");
+        appendLine(sb, "    } else {");
+        appendLine(sb, "        try {");
+        appendLine(sb, "            ImageWriterTools.writeImageRegion(server, region, outputFile.getAbsolutePath())");
+        appendLine(sb, "        } catch (Exception e) {");
+        appendLine(sb, "            outputFile.delete()");
+        appendLine(sb, "            throw new IOException('Could not write a TIFF crop to ' + outputFile + ' ('");
+        appendLine(sb, "                    + exported + ' crops written before this one): ' + e.getMessage(), e)");
+        appendLine(sb, "        }");
         appendLine(sb, "    }");
         appendLine(sb, "    exported++");
         appendLine(sb, "}");
