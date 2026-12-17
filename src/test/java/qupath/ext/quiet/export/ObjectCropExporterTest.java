@@ -185,6 +185,23 @@ class ObjectCropExporterTest {
     }
 
     @Test
+    void theWizardWarningPredicateAgreesWithTheRefusalForEveryFormat() {
+        for (OutputFormat format : OutputFormat.values()) {
+            boolean refused;
+            try {
+                ObjectCropExporter.requireTiffForNonRgb(5, 16, format);
+                refused = false;
+            } catch (IOException e) {
+                refused = true;
+            }
+            assertEquals(refused, ObjectCropExporter.isRefusedForNonRgb(format), format.toString());
+        }
+        assertTrue(ObjectCropExporter.isRefusedForNonRgb(OutputFormat.PNG));
+        assertTrue(ObjectCropExporter.isRefusedForNonRgb(OutputFormat.JPEG));
+        assertTrue(!ObjectCropExporter.isRefusedForNonRgb(OutputFormat.TIFF));
+    }
+
+    @Test
     void aCropTheWriterCannotHoldFailsWithTheReason() {
         File out = new File(tempDir, "five.png");
 

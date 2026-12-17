@@ -6,11 +6,14 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.ResourceBundle;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 
 import javafx.application.Platform;
+import javafx.beans.value.ChangeListener;
+import javafx.beans.value.WeakChangeListener;
 import javafx.collections.FXCollections;
 import javafx.geometry.Insets;
 import javafx.scene.control.Button;
@@ -24,6 +27,7 @@ import javafx.scene.control.cell.CheckBoxListCell;
 import javafx.scene.layout.GridPane;
 import javafx.scene.layout.HBox;
 import javafx.scene.layout.Priority;
+import javafx.scene.layout.Region;
 import javafx.scene.layout.VBox;
 import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
@@ -33,6 +37,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import qupath.ext.quiet.export.ObjectCropConfig;
+import qupath.ext.quiet.export.ObjectCropExporter;
 import qupath.ext.quiet.export.OutputFormat;
 import qupath.ext.quiet.preferences.QuietPreferences;
 import qupath.lib.gui.QuPathGUI;
@@ -71,6 +76,11 @@ public class ObjectCropConfigPane extends VBox {
     private Label downsampleLabel;
     private Label labelFormatLabel;
     private Label formatLabel;
+    private Label formatWarning;
+
+    // Held here so the weak listener on QuPath's image property lives as long as the pane.
+    private final ChangeListener<ImageData<BufferedImage>> openImageListener =
+            (obs, oldImage, newImage) -> updateFormatWarning();
 
     public ObjectCropConfigPane(QuPathGUI qupath) {
         this.qupath = qupath;
@@ -192,6 +202,16 @@ public class ObjectCropConfigPane extends VBox {
         grid.add(formatCombo, 1, row);
         row++;
 
+        // Warning shown under the format when the open image cannot be written in it
+        formatWarning = new Label();
+        formatWarning.setId("objectCropFormatWarning");
+        formatWarning.setWrapText(true);
+        formatWarning.setMaxWidth(460);
+        formatWarning.setMinHeight(Region.USE_PREF_SIZE);
+        ThemeColors.textFill(formatWarning, ThemeColors.WARNING);
+        grid.add(formatWarning, 0, row, 2, 1);
+        row++;
+
         // Section 1: Crop Settings
         var cropSettingsSection = SectionBuilder.createSection(
                 resources.getString("objectCrops.section.cropSettings"), true, grid);
@@ -222,6 +242,33 @@ public class ObjectCropConfigPane extends VBox {
         wireTooltips();
 
         objectTypeCombo.valueProperty().addListener((obs, oldVal, newVal) -> populateClassifications());
+        formatCombo.valueProperty().addListener((obs, oldVal, newVal) -> updateFormatWarning());
+        qupath.imageDataProperty().addListener(new WeakChangeListener<>(openImageListener));
+        updateFormatWarning();
+    }
+
+    /**
+     * Show the format warning when the open image is not RGB and the chosen format
+     * cannot hold its crops; hide it otherwise.
+     */
+    private void updateFormatWarning() {
+        var imageData = qupath.getImageData();
+        var format = formatCombo.getValue();
+        String text = null;
+        if (imageData != null && format != null) {
+            var server = imageData.getServer();
+            if (!server.isRGB() && ObjectCropExporter.isRefusedForNonRgb(format)) {
+                text = String.format(
+                        Locale.ROOT,
+                        resources.getString("objectCrops.warning.nonRgbFormat"),
+                        server.nChannels(),
+                        server.getPixelType().getBitsPerPixel(),
+                        format);
+            }
+        }
+        formatWarning.setText(text == null ? "" : text);
+        formatWarning.setVisible(text != null);
+        formatWarning.setManaged(text != null);
     }
 
     private void wireTooltips() {

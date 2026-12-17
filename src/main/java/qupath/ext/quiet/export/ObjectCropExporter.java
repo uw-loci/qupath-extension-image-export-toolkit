@@ -177,6 +177,16 @@ public class ObjectCropExporter {
     }
 
     /**
+     * Whether object crops of an image that is not RGB are refused in a format.
+     *
+     * @param format the chosen output format
+     * @return true for every format except TIFF
+     */
+    public static boolean isRefusedForNonRgb(OutputFormat format) {
+        return format != OutputFormat.TIFF;
+    }
+
+    /**
      * Refuse a format that cannot hold the crops of an image that is not RGB.
      *
      * @param nChannels    channel count of the image
@@ -185,7 +195,7 @@ public class ObjectCropExporter {
      * @throws IOException if the format is not TIFF; the message says to pick TIFF
      */
     static void requireTiffForNonRgb(int nChannels, int bitsPerPixel, OutputFormat format) throws IOException {
-        if (format != OutputFormat.TIFF) {
+        if (isRefusedForNonRgb(format)) {
             throw new IOException(format + " cannot hold the object crops of this image (" + nChannels
                     + " channels, " + bitsPerPixel + "-bit, not RGB). Choose TIFF as the format: it keeps"
                     + " every channel, the bit depth, the channel names and the pixel size.");
