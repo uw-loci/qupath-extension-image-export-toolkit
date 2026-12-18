@@ -3575,11 +3575,11 @@ public class RenderedConfigPane extends VBox {
         int sampled = 0;
         int maxSample = Math.min(entries.size(), 10);
 
+        // Type only: the viewer's for an open image, else the header of the data file
+        var open = ProjectScan.openImages(qupath);
         for (int i = 0; i < maxSample; i++) {
             try {
-                var imageData = entries.get(i).readImageData();
-                if (imageData == null) continue;
-                var type = imageData.getImageType();
+                var type = open.imageType(entries.get(i));
                 if (type == null) continue;
                 sampled++;
                 String typeName = type.name();

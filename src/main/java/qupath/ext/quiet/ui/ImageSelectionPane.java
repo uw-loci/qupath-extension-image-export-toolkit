@@ -48,6 +48,7 @@ import qupath.ext.quiet.advice.DuplicateImageChecker;
 import qupath.ext.quiet.advice.ImageContext;
 import qupath.ext.quiet.advice.ImageContextReader;
 import qupath.ext.quiet.advice.PublicationAdviceChecker;
+import qupath.ext.quiet.export.OpenImages;
 import qupath.ext.quiet.export.ExportCategory;
 import qupath.ext.quiet.export.ExportManifest;
 import qupath.ext.quiet.export.ImageNames;
@@ -672,6 +673,7 @@ public class ImageSelectionPane extends VBox {
      */
     private void readAdviceAsync(int generation, ExportCategory category, Object config,
                                  List<ProjectImageEntry<BufferedImage>> selected) {
+        var open = ProjectScan.openImages(qupath);
         Thread worker = new Thread(() -> {
             var contexts = new ArrayList<ImageContext>();
             var analyzer = category == ExportCategory.RENDERED
@@ -681,7 +683,8 @@ public class ImageSelectionPane extends VBox {
             for (int i = 0; i < limit && generation == adviceGeneration; i++) {
                 var entry = selected.get(i);
                 try {
-                    var imageData = entry.readImageData();
+                    var openData = open.get(entry);
+                    var imageData = openData != null ? openData : entry.readImageData();
                     try {
                         var context = ImageContextReader.read(entry.getImageName(), imageData);
                         if (analyzer != null) {
@@ -694,7 +697,9 @@ public class ImageSelectionPane extends VBox {
                         }
                         contexts.add(context);
                     } finally {
-                        imageData.getServer().close();
+                        if (openData == null) {
+                            OpenImages.close(imageData, entry.getImageName());
+                        }
                     }
                 } catch (Exception e) {
                     logger.debug("Failed to read metadata for advice from {}: {}",
@@ -748,17 +753,21 @@ public class ImageSelectionPane extends VBox {
         duplicateItems = List.of();
         int generation = ++duplicateGeneration;
         var snapshot = new ArrayList<>(entries);
+        var open = ProjectScan.openImages(qupath);
         Thread worker = new Thread(() -> {
             var candidates = new ArrayList<DuplicateImageChecker.Candidate>();
             int limit = Math.min(snapshot.size(), DuplicateImageChecker.MAX_IMAGES);
             for (int i = 0; i < limit; i++) {
                 var entry = snapshot.get(i);
                 try {
-                    var imageData = entry.readImageData();
+                    var openData = open.get(entry);
+                    var imageData = openData != null ? openData : entry.readImageData();
                     try {
                         candidates.add(DuplicateImageChecker.read(entry.getImageName(), imageData));
                     } finally {
-                        imageData.getServer().close();
+                        if (openData == null) {
+                            OpenImages.close(imageData, entry.getImageName());
+                        }
                     }
                 } catch (Exception e) {
                     logger.debug("Failed to read {} for the duplicate check: {}",
@@ -953,7 +962,6 @@ public class ImageSelectionPane extends VBox {
         if (facetCacheBuilt || masterItems == null) {
             return;
         }
-        var types = new TreeSet<String>();
         var keys = new TreeSet<String>();
         for (var item : masterItems) {
             var entry = item.getEntry();
@@ -972,28 +980,42 @@ public class ImageSelectionPane extends VBox {
                 logger.debug("Failed to read metadata for {}: {}",
                         entry.getImageName(), e.getMessage());
             }
-            String typeName = null;
-            try {
-                var imageData = entry.readImageData();
-                if (imageData.getImageType() != null) {
-                    typeName = imageData.getImageType().name();
-                    types.add(typeName);
-                }
-                imageData.getServer().close();
-            } catch (Exception e) {
-                logger.debug("Failed to read image type for {}: {}",
-                        entry.getImageName(), e.getMessage());
-            }
-            item.setImageType(typeName);
             item.setMetadata(metadata);
         }
         imageTypeCombo.getItems().setAll(resources.getString("panel.filter.anyType"));
-        imageTypeCombo.getItems().addAll(types);
         imageTypeCombo.getSelectionModel().selectFirst();
         metadataKeyCombo.getItems().setAll(resources.getString("panel.filter.anyKey"));
         metadataKeyCombo.getItems().addAll(keys);
         metadataKeyCombo.getSelectionModel().selectFirst();
         facetCacheBuilt = true;
+        readImageTypesAsync(new ArrayList<>(masterItems));
+    }
+
+    /**
+     * Read each image's type off the FX thread, then fill the type filter. Until the read
+     * returns the filter offers only "any type".
+     *
+     * @param items the image list items to label with their type
+     */
+    private void readImageTypesAsync(List<ImageEntryItem> items) {
+        var open = ProjectScan.openImages(qupath);
+        ProjectScan.<List<String>>run("QuIET-ImageTypes", () -> {
+            var names = new ArrayList<String>();
+            for (var item : items) {
+                var type = open.imageType(item.getEntry());
+                names.add(type == null ? null : type.name());
+            }
+            return names;
+        }, names -> {
+            var types = new TreeSet<String>();
+            for (int i = 0; i < items.size(); i++) {
+                items.get(i).setImageType(names.get(i));
+                if (names.get(i) != null) {
+                    types.add(names.get(i));
+                }
+            }
+            imageTypeCombo.getItems().addAll(types);
+        }, error -> { });
     }
 
     /**

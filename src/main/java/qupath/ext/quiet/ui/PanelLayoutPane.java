@@ -42,6 +42,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import qupath.ext.quiet.advice.AdviceItem;
+import qupath.ext.quiet.export.OpenImages;
 import qupath.ext.quiet.export.CellFitMode;
 import qupath.ext.quiet.export.ExportCategory;
 import qupath.ext.quiet.export.OutputFormat;
@@ -156,6 +157,9 @@ public class PanelLayoutPane extends VBox {
     private int estimatedCellWidth = 512;
     private int estimatedCellHeight = 512;
     private int estimatedChannels = 3;
+
+    /** Counts selection scans, so a late scan does not replace a newer one. */
+    private int scanGeneration;
 
     /** The recipe's single-image config, used for the real per-cell downsample. */
     private Object recipeConfig;
@@ -1231,8 +1235,22 @@ public class PanelLayoutPane extends VBox {
             seededCount = n;
         }
 
-        var scan = scanSelection();
-        rebuildMetadataFieldList(scan.metadataKeys);
+        // The images are read off the FX thread; the estimates and the metadata field list
+        // follow when the read returns, unless a newer selection has replaced this one.
+        int generation = ++scanGeneration;
+        var scanEntries = new ArrayList<>(selectedEntries);
+        var open = ProjectScan.openImages(qupathRef);
+        int channelsBefore = estimatedChannels;
+        ProjectScan.run("QuIET-PanelScan", () -> scanSelection(scanEntries, open, channelsBefore), scan -> {
+            if (generation != scanGeneration) {
+                return;
+            }
+            applyScan(scan);
+            rebuildMetadataFieldList(scan.metadataKeys);
+            updateScaleNotice();
+            rebuildFormatCombo(recipeCategory);
+            updateSizeFeedback();
+        }, error -> { });
         updateScaleNotice();
         if (layoutPreview != null) {
             layoutPreview.setRecipe(recipeConfig);
@@ -1278,8 +1296,15 @@ public class PanelLayoutPane extends VBox {
     private static final class ScanResult {
         final List<String> metadataKeys;
 
-        ScanResult(List<String> metadataKeys) {
+        final int maxWidth;
+        final int maxHeight;
+        final int channels;
+
+        ScanResult(List<String> metadataKeys, int maxWidth, int maxHeight, int channels) {
             this.metadataKeys = metadataKeys;
+            this.maxWidth = maxWidth;
+            this.maxHeight = maxHeight;
+            this.channels = channels;
         }
     }
 
@@ -1289,42 +1314,47 @@ public class PanelLayoutPane extends VBox {
      * kept on failure. A single pass (previously the size scan and the metadata
      * scan opened the same images separately, doubling the I/O).
      */
-    private ScanResult scanSelection() {
-        int maxW = 0;
-        int maxH = 0;
-        int channels = estimatedChannels;
+    private static ScanResult scanSelection(List<ProjectImageEntry<BufferedImage>> entries, OpenImages open,
+                                            int channelsBefore) {
+        int[] size = {0, 0, channelsBefore};
         int scanned = 0;
         var keys = new java.util.LinkedHashSet<String>();
-        for (var entry : selectedEntries) {
+        for (var entry : entries) {
             if (scanned >= SCAN_LIMIT) {
                 break;
             }
             try {
-                var imageData = entry.readImageData();
-                try {
+                open.read(entry, imageData -> {
                     var server = imageData.getServer();
-                    maxW = Math.max(maxW, server.getWidth());
-                    maxH = Math.max(maxH, server.getHeight());
-                    channels = server.nChannels();
+                    size[0] = Math.max(size[0], server.getWidth());
+                    size[1] = Math.max(size[1], server.getHeight());
+                    size[2] = server.nChannels();
                     keys.addAll(PanelImageExporter.readMetadataKeys(entry, imageData));
-                    scanned++;
-                } finally {
-                    imageData.getServer().close();
-                }
+                    return null;
+                });
+                scanned++;
             } catch (Exception e) {
                 logger.debug("Failed to scan {}: {}",
                         entry.getImageName(), e.getMessage());
             }
         }
-        if (maxW > 0 && maxH > 0) {
+        return new ScanResult(new ArrayList<>(keys), size[0], size[1], size[2]);
+    }
+
+    /**
+     * Set the cell size and channel estimates from a scan that read at least one image.
+     *
+     * @param scan the scan result
+     */
+    private void applyScan(ScanResult scan) {
+        if (scan.maxWidth > 0 && scan.maxHeight > 0) {
             // Use the recipe's real downsample so the composed-size readout and
             // the 100 MP format gating match the actual export.
             double ds = recipeDownsample();
-            estimatedCellWidth = Math.max(1, (int) Math.round(maxW / ds));
-            estimatedCellHeight = Math.max(1, (int) Math.round(maxH / ds));
-            estimatedChannels = Math.max(1, channels);
+            estimatedCellWidth = Math.max(1, (int) Math.round(scan.maxWidth / ds));
+            estimatedCellHeight = Math.max(1, (int) Math.round(scan.maxHeight / ds));
+            estimatedChannels = Math.max(1, scan.channels);
         }
-        return new ScanResult(new ArrayList<>(keys));
     }
 
     /**

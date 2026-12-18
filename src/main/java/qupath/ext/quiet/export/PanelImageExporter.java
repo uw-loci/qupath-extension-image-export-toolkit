@@ -183,6 +183,33 @@ public final class PanelImageExporter {
                                           MapOverlaySource mapSource,
                                           ProgressListener progress,
                                           CancelCheck cancel) throws IOException {
+        return exportPanel(entries, config, classifier, mapSource, progress, cancel, OpenImages.none());
+    }
+
+    /**
+     * Export a panel figure, taking the images that are open in a viewer from the viewer.
+     *
+     * @param entries        the selected image entries, in panel placement order
+     * @param config         the panel export configuration
+     * @param classifier     the pixel classifier for a CLASSIFIER_OVERLAY
+     *                       rendered recipe (null otherwise)
+     * @param mapSource      the map overlay source for a DENSITY_MAP_OVERLAY
+     *                       rendered recipe (null otherwise)
+     * @param progress       progress callback (may be null)
+     * @param cancel         cancellation probe (may be null)
+     * @param openImages     the images open in a viewer; each is rendered from the viewer's
+     *                       image data, which is not closed
+     * @return the export result
+     * @throws IOException       if no cell could be rendered or the write fails
+     * @throws OutOfMemoryError  if the composed figure is too large for memory
+     */
+    public static PanelResult exportPanel(List<ProjectImageEntry<BufferedImage>> entries,
+                                          PanelExportConfig config,
+                                          PixelClassifier classifier,
+                                          MapOverlaySource mapSource,
+                                          ProgressListener progress,
+                                          CancelCheck cancel,
+                                          OpenImages openImages) throws IOException {
         int total = entries.size();
         List<RenderedCell> rendered = new ArrayList<>();
         List<Integer> renderedIndices = new ArrayList<>();
@@ -280,8 +307,9 @@ public final class PanelImageExporter {
                         "Rendering panel " + (i + 1) + " of " + total);
             }
             ImageData<BufferedImage> imageData = null;
+            ImageData<BufferedImage> openData = openImages.get(entry);
             try {
-                imageData = entry.readImageData();
+                imageData = openData != null ? openData : entry.readImageData();
                 PanelExportConfig cellConfig = renderConfig;
                 RenderedExportConfig cellLegendConfig = legendConfig;
                 var matched = matchedSettings.get(i);
@@ -322,13 +350,9 @@ public final class PanelImageExporter {
                 errors.add(name + ": " + e.getMessage());
                 logger.error("Failed to render panel cell: {}", name, e);
             } finally {
-                if (imageData != null) {
-                    try {
-                        imageData.getServer().close();
-                    } catch (Exception e) {
-                        logger.warn("Error closing image server for {}: {}",
-                                name, e.getMessage());
-                    }
+                // The viewer's image data stays open
+                if (openData == null) {
+                    OpenImages.close(imageData, name);
                 }
             }
         }

@@ -40,6 +40,7 @@ import qupath.ext.quiet.export.MapOverlaySource;
 import qupath.ext.quiet.export.MapThreshold;
 import qupath.ext.quiet.export.MaskExportConfig;
 import qupath.ext.quiet.export.ObjectCropConfig;
+import qupath.ext.quiet.export.OpenImages;
 import qupath.ext.quiet.export.OutputFormat;
 import qupath.ext.quiet.export.RawExportConfig;
 import qupath.ext.quiet.export.RenderedExportConfig;
@@ -545,8 +546,39 @@ public class ExportWizard {
         QuietPreferences.setExportGeoJson(exportGeoJson);
         QuietPreferences.setLastCategory(selectedCategory.name());
 
-        // Channel consistency validation
-        var channelScan = scanChannelConsistency(selectedEntries);
+        // Channel consistency validation, read off the FX thread
+        var open = ProjectScan.openImages(qupath);
+        var statusLabel = activeStatusLabel();
+        nextButton.setDisable(true);
+        backButton.setDisable(true);
+        statusLabel.setText(resources.getString("channel.status.checking"));
+        ProjectScan.run("QuIET-ChannelCheck", () -> scanChannelConsistency(selectedEntries, open), channelScan -> {
+            nextButton.setDisable(false);
+            backButton.setDisable(false);
+            statusLabel.setText("");
+            if (stage.isShowing()) {
+                startExportAfterChannelCheck(outputDir, addToWorkflow, exportGeoJson, channelScan);
+            }
+        }, error -> {
+            nextButton.setDisable(false);
+            backButton.setDisable(false);
+            statusLabel.setText("");
+            Dialogs.showErrorMessage(
+                    resources.getString("error.title"),
+                    "Failed to start export: " + error.getMessage());
+        });
+    }
+
+    /**
+     * Second half of starting an export: act on the channel check, then start the task.
+     *
+     * @param outputDir     the output directory
+     * @param addToWorkflow whether to record a workflow step
+     * @param exportGeoJson whether to write GeoJSON beside each image
+     * @param channelScan   the result of the channel check
+     */
+    private void startExportAfterChannelCheck(File outputDir, boolean addToWorkflow, boolean exportGeoJson,
+                                              ChannelScanResult channelScan) {
         if (!channelScan.consistent) {
             if (selectedCategory == ExportCategory.RAW) {
                 // Blocking error for Raw export -- channels must be consistent
@@ -997,16 +1029,14 @@ public class ExportWizard {
      * Scan selected images for channel consistency before export.
      * Opens each image briefly to read channel metadata (no pixel reading).
      */
-    private ChannelScanResult scanChannelConsistency(
-            List<ProjectImageEntry<BufferedImage>> entries) {
+    private static ChannelScanResult scanChannelConsistency(
+            List<ProjectImageEntry<BufferedImage>> entries, OpenImages open) {
         Map<String, List<String>> signatureToImages = new LinkedHashMap<>();
         for (var entry : entries) {
             try {
-                var imageData = entry.readImageData();
-                String sig = BatchExportTask.channelSignature(imageData.getServer());
+                String sig = open.read(entry, imageData -> BatchExportTask.channelSignature(imageData.getServer()));
                 signatureToImages.computeIfAbsent(sig, k -> new ArrayList<>())
                         .add(entry.getImageName());
-                imageData.getServer().close();
             } catch (Exception e) {
                 logger.warn("Failed to read channel info for {}: {}",
                         entry.getImageName(), e.getMessage());
@@ -1114,6 +1144,7 @@ public class ExportWizard {
                 project == null ? null
                         : project.getImageList().stream().map(e -> e.getImageName()).toList());
         currentTask.setHashSources(imageSelectionPane.isHashSourceFiles());
+        currentTask.setOpenImages(ProjectScan.openImages(qupath));
         currentTask.setRepresentativeSelection(imageSelectionPane.getAppliedSuggestion());
         var progressBar = activeProgressBar();
         var statusLabel = activeStatusLabel();

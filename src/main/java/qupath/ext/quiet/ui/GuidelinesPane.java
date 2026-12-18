@@ -1,5 +1,6 @@
 package qupath.ext.quiet.ui;
 
+import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -22,8 +23,10 @@ import javafx.util.Duration;
 
 import qupath.ext.quiet.advice.ImageContext;
 import qupath.ext.quiet.export.ExportCategory;
+import qupath.ext.quiet.export.OpenImages;
 import qupath.lib.common.ColorTools;
 import qupath.lib.gui.QuPathGUI;
+import qupath.lib.projects.ProjectImageEntry;
 
 /**
  * Context-sensitive QUAREP-LiMi guidelines panel shown alongside export
@@ -47,7 +50,8 @@ class GuidelinesPane extends ScrollPane {
     private static final int MAX_IMAGES_TO_SCAN = 15;
 
     private final VBox content;
-    private final List<ImageContext> imageContexts;
+    /** Scanned project images; null until the scan returns. */
+    private List<ImageContext> imageContexts;
 
     /**
      * Create the guidelines panel, scanning project images for context.
@@ -56,14 +60,22 @@ class GuidelinesPane extends ScrollPane {
      * @param category the selected export category
      */
     GuidelinesPane(QuPathGUI qupath, ExportCategory category) {
-        this.imageContexts = scanProjectImages(qupath);
-
         content = new VBox(8);
         content.setPadding(new Insets(10));
         content.setPrefWidth(PANEL_WIDTH);
         content.setMaxWidth(PANEL_WIDTH);
 
         buildGuidelines(category);
+        var project = qupath.getProject();
+        if (project == null) {
+            showScanned(category, new ArrayList<>());
+        } else {
+            var entries = new ArrayList<>(project.getImageList());
+            var open = ProjectScan.openImages(qupath);
+            ProjectScan.run("QuIET-Guidelines", () -> scanProjectImages(entries, open),
+                    contexts -> showScanned(category, contexts),
+                    error -> showScanned(category, new ArrayList<>()));
+        }
 
         setContent(content);
         setFitToWidth(true);
@@ -72,6 +84,18 @@ class GuidelinesPane extends ScrollPane {
         setMaxWidth(PANEL_WIDTH + 20);
         setStyle("-fx-background-color: " + ThemeColors.PANEL_BG + "; -fx-border-color: " + ThemeColors.BORDER + "; "
                 + "-fx-border-width: 0 0 0 1;");
+    }
+
+    /**
+     * Rebuild the panel for the scanned images.
+     *
+     * @param category the selected export category
+     * @param contexts what the scan read, empty when nothing could be read
+     */
+    private void showScanned(ExportCategory category, List<ImageContext> contexts) {
+        imageContexts = contexts;
+        content.getChildren().clear();
+        buildGuidelines(category);
     }
 
     private void buildGuidelines(ExportCategory category) {
@@ -95,6 +119,15 @@ class GuidelinesPane extends ScrollPane {
         content.getChildren().add(linkLabel);
 
         addSeparator();
+
+        if (imageContexts == null) {
+            // The scan has not returned yet; the advice below depends on it.
+            var scanning = new Label(resources.getString("guidelines.scanning"));
+            ThemeColors.textFill(scanning, ThemeColors.MUTED);
+            scanning.setWrapText(true);
+            content.getChildren().add(scanning);
+            return;
+        }
 
         // Image type summary
         addImageTypeSummary();
@@ -461,12 +494,9 @@ class GuidelinesPane extends ScrollPane {
      * Scan project images to build ImageContext metadata.
      * Reads image types and channel info without loading pixel data.
      */
-    private static List<ImageContext> scanProjectImages(QuPathGUI qupath) {
+    private static List<ImageContext> scanProjectImages(
+            List<ProjectImageEntry<BufferedImage>> entries, OpenImages open) {
         var contexts = new ArrayList<ImageContext>();
-        var project = qupath.getProject();
-        if (project == null) return contexts;
-
-        var entries = project.getImageList();
         int total = entries.size();
         int limit = Math.min(total, MAX_IMAGES_TO_SCAN);
 
@@ -476,25 +506,24 @@ class GuidelinesPane extends ScrollPane {
         for (int i = 0; i < limit; i++) {
             int idx = (limit > 0) ? (int) ((long) i * total / limit) : i;
             try {
-                var imageData = entries.get(idx).readImageData();
-                var server = imageData.getServer();
-                var metadata = server.getMetadata();
+                contexts.add(open.read(entries.get(idx), imageData -> {
+                    var metadata = imageData.getServer().getMetadata();
 
-                boolean hasCal = metadata.getPixelCalibration().hasPixelSizeMicrons();
-                String imageType = imageData.getImageType() != null
-                        ? imageData.getImageType().name() : null;
+                    boolean hasCal = metadata.getPixelCalibration().hasPixelSizeMicrons();
+                    String imageType = imageData.getImageType() != null
+                            ? imageData.getImageType().name() : null;
 
-                var channelNames = new ArrayList<String>();
-                var channelColors = new ArrayList<Integer>();
-                for (var ch : metadata.getChannels()) {
-                    channelNames.add(ch.getName());
-                    channelColors.add(ch.getColor());
-                }
+                    var channelNames = new ArrayList<String>();
+                    var channelColors = new ArrayList<Integer>();
+                    for (var ch : metadata.getChannels()) {
+                        channelNames.add(ch.getName());
+                        channelColors.add(ch.getColor());
+                    }
 
-                contexts.add(new ImageContext(
-                        hasCal, imageType, channelNames, channelColors,
-                        metadata.getSizeC()));
-                server.close();
+                    return new ImageContext(
+                            hasCal, imageType, channelNames, channelColors,
+                            metadata.getSizeC());
+                }));
             } catch (Exception e) {
                 logger.debug("Failed to read image metadata for guidelines: {}",
                         e.getMessage());

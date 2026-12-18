@@ -25,6 +25,7 @@ import javafx.scene.text.Font;
 import javafx.scene.text.FontWeight;
 import javafx.util.StringConverter;
 
+import qupath.ext.quiet.export.OpenImages;
 import qupath.ext.quiet.export.OutputFormat;
 import qupath.ext.quiet.export.RawExportConfig;
 import qupath.ext.quiet.preferences.QuietPreferences;
@@ -64,6 +65,9 @@ public class RawConfigPane extends VBox {
     // Channel selection
     private VBox channelBox;
     private ListView<ChannelItem> channelListView;
+
+    /** Counts channel-list requests, so a late read does not replace a newer list. */
+    private int channelRequest;
 
     // Pyramid options
     private Spinner<Integer> pyramidLevelsSpinner;
@@ -272,16 +276,24 @@ public class RawConfigPane extends VBox {
             if (viewerData != null) {
                 for (var ch : viewerData.getServer().getMetadata().getChannels()) names.add(ch.getName());
             } else if (qupath.getProject() != null && !qupath.getProject().getImageList().isEmpty()) {
-                var imageData = qupath.getProject().getImageList().get(0).readImageData();
-                try {
-                    for (var ch : imageData.getServer().getMetadata().getChannels()) names.add(ch.getName());
-                } finally {
-                    imageData.getServer().close();
-                }
+                // No open image: read the first project image off the FX thread
+                var first = qupath.getProject().getImageList().get(0);
+                int request = ++channelRequest;
+                ProjectScan.<List<String>>run("QuIET-RawChannels", () -> OpenImages.none().read(first, imageData -> {
+                    List<String> read = new ArrayList<>();
+                    for (var ch : imageData.getServer().getMetadata().getChannels()) read.add(ch.getName());
+                    return read;
+                }), read -> {
+                    if (request == channelRequest) populateChannels(read);
+                }, error -> {
+                    if (request == channelRequest) populateChannels(new ArrayList<>());
+                });
+                return;
             }
         } catch (Exception e) {
             logger.warn("Could not read channel names for raw export: {}", e.getMessage());
         }
+        channelRequest++;
         populateChannels(names);
     }
 

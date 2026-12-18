@@ -38,6 +38,7 @@ import org.slf4j.LoggerFactory;
 
 import qupath.ext.quiet.export.ObjectCropConfig;
 import qupath.ext.quiet.export.ObjectCropExporter;
+import qupath.ext.quiet.export.OpenImages;
 import qupath.ext.quiet.export.OutputFormat;
 import qupath.ext.quiet.preferences.QuietPreferences;
 import qupath.lib.gui.QuPathGUI;
@@ -350,12 +351,15 @@ public class ObjectCropConfigPane extends VBox {
             Project<BufferedImage> project, ObjectCropConfig.ObjectType type) {
         Set<String> names = new LinkedHashSet<>();
         for (ProjectImageEntry<BufferedImage> entry : project.getImageList()) {
+            ImageData<BufferedImage> imageData = null;
             try {
-                ImageData<BufferedImage> imageData = entry.readImageData();
+                imageData = entry.readImageData();
                 collectClassNamesFromHierarchy(imageData.getHierarchy(), type, names);
             } catch (Exception e) {
                 logger.warn("Skipping entry '{}' during class scan: {}",
                         entry.getImageName(), e.getMessage());
+            } finally {
+                OpenImages.close(imageData, entry.getImageName());
             }
         }
         return names;

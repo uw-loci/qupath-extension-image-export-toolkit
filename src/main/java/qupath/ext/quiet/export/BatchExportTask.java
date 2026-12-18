@@ -15,6 +15,7 @@ import java.util.Set;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import javafx.application.Platform;
 import javafx.concurrent.Task;
 import qupath.lib.classifiers.pixel.PixelClassifier;
 import qupath.lib.display.settings.ImageDisplaySettings;
@@ -61,6 +62,7 @@ public class BatchExportTask extends Task<ExportResult> {
     private final List<ExportManifest.Entry> manifestEntries = new ArrayList<>();
     private RepresentativeRanking.Applied representativeSelection;
     private final Set<String> exportedIds = new LinkedHashSet<>();
+    private OpenImages openImages = OpenImages.none();
 
     /** Effective config after optional GLOBAL_MATCHED pre-scan. */
     private RenderedExportConfig effectiveConfig;
@@ -213,6 +215,17 @@ public class BatchExportTask extends Task<ExportResult> {
     }
 
     /**
+     * Name the images that are open in a viewer. Each is exported from the viewer's image
+     * data, with its unsaved changes, and its workflow step is added there without saving.
+     * Must be set before the task starts; without it every image is read from its saved data.
+     *
+     * @param openImages the open images, captured on the JavaFX thread
+     */
+    public void setOpenImages(OpenImages openImages) {
+        this.openImages = openImages == null ? OpenImages.none() : openImages;
+    }
+
+    /**
      * Name outputs after the image name without its source file extension.
      * Must be set before the task starts.
      *
@@ -315,8 +328,14 @@ public class BatchExportTask extends Task<ExportResult> {
             updateProgress(i, total);
 
             ImageData<BufferedImage> imageData = null;
+            ImageData<BufferedImage> openData = openImages.get(entry);
             try {
-                imageData = entry.readImageData();
+                if (openData != null) {
+                    imageData = openData;
+                    logger.info("Exporting {} from the viewer (open image, unsaved changes included)", entryName);
+                } else {
+                    imageData = entry.readImageData();
+                }
 
                 // Skip images without matching classifications (mask export)
                 if (category == ExportCategory.MASK && maskConfig != null
@@ -379,12 +398,9 @@ public class BatchExportTask extends Task<ExportResult> {
                 errors.add(errorMsg);
                 logger.error("Failed to export image: {}", entryName, e);
             } finally {
-                if (imageData != null) {
-                    try {
-                        imageData.getServer().close();
-                    } catch (Exception e) {
-                        logger.warn("Error closing image server for: {}", entryName, e);
-                    }
+                // The viewer's image data stays open
+                if (openData == null) {
+                    OpenImages.close(imageData, entryName);
                 }
             }
         }
@@ -418,7 +434,7 @@ public class BatchExportTask extends Task<ExportResult> {
         PanelImageExporter.CancelCheck cancel = this::isCancelled;
         try {
             var result = PanelImageExporter.exportPanel(entries, panelConfig,
-                    classifier, mapSource, listener, cancel);
+                    classifier, mapSource, listener, cancel, openImages);
             updateProgress(1, 1);
             updateMessage("Panel export complete");
             // Write the provenance sidecar next to the composed figure so the
@@ -459,6 +475,11 @@ public class BatchExportTask extends Task<ExportResult> {
      */
     private void addPanelWorkflowStep() {
         for (var entry : entries) {
+            ImageData<BufferedImage> openData = openImages.get(entry);
+            if (openData != null) {
+                addStepToOpenImage(openData, "Panel / Montage Export", entry.getImageName());
+                continue;
+            }
             ImageData<BufferedImage> imageData = null;
             try {
                 imageData = entry.readImageData();
@@ -743,6 +764,10 @@ public class BatchExportTask extends Task<ExportResult> {
                 case OBJECT_CROPS -> "Object Crop Export";
                 case PANEL -> "Panel / Montage Export";
             };
+            if (openImages.get(entry) == imageData) {
+                addStepToOpenImage(imageData, stepName, entry.getImageName());
+                return;
+            }
             imageData.getHistoryWorkflow().addStep(
                     new DefaultScriptableWorkflowStep(stepName, workflowScript));
             entry.saveImageData(imageData);
@@ -750,6 +775,23 @@ public class BatchExportTask extends Task<ExportResult> {
         } catch (Exception e) {
             logger.warn("Failed to add workflow step for: {}", entry.getImageName(), e);
         }
+    }
+
+    /**
+     * Add the export step to an image that is open in a viewer, on the JavaFX thread, and
+     * leave saving it to the user.
+     *
+     * @param imageData the viewer's image data
+     * @param stepName  the step name
+     * @param imageName the image name for the log
+     */
+    private void addStepToOpenImage(ImageData<BufferedImage> imageData, String stepName, String imageName) {
+        var step = new DefaultScriptableWorkflowStep(stepName, workflowScript);
+        Platform.runLater(() -> {
+            imageData.getHistoryWorkflow().addStep(step);
+            logger.info("Added the workflow step to the open image {}; it is saved when the image is saved",
+                    imageName);
+        });
     }
 
     /**
