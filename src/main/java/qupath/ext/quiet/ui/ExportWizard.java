@@ -565,7 +565,7 @@ public class ExportWizard {
             statusLabel.setText("");
             Dialogs.showErrorMessage(
                     resources.getString("error.title"),
-                    "Failed to start export: " + error.getMessage());
+                    "Failed to start export: " + error.reason());
         });
     }
 

@@ -6,12 +6,11 @@ import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.function.Consumer;
 
-import javafx.application.Platform;
-
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import qupath.ext.quiet.export.OpenImages;
+import qupath.ext.quiet.model.JobOutcome;
 import qupath.lib.gui.QuPathGUI;
 import qupath.lib.images.ImageData;
 
@@ -44,30 +43,22 @@ final class ProjectScan {
     }
 
     /**
-     * Run work on a daemon thread, then one of the two callbacks on the JavaFX thread.
+     * Run work through {@link BackgroundJob}, then one of the two callbacks on the JavaFX thread.
      *
      * @param name   thread name, also used in the log
      * @param work   the work; must not touch the scene graph
      * @param done   receives the result on the JavaFX thread
-     * @param failed receives whatever the work threw, on the JavaFX thread, after it was
-     *               logged at ERROR
+     * @param failed receives the outcome when the work did not finish, on the JavaFX thread;
+     *               whatever it threw was already logged at ERROR
      * @param <T>    the result type
      */
-    static <T> void run(String name, Callable<T> work, Consumer<T> done, Consumer<Throwable> failed) {
-        Thread thread = new Thread(
-                () -> {
-                    T result;
-                    try {
-                        result = work.call();
-                    } catch (Throwable t) {
-                        logger.error("{} failed: {}", name, t.getMessage(), t);
-                        Platform.runLater(() -> failed.accept(t));
-                        return;
-                    }
-                    Platform.runLater(() -> done.accept(result));
-                },
-                name);
-        thread.setDaemon(true);
-        thread.start();
+    static <T> void run(String name, Callable<T> work, Consumer<T> done, Consumer<JobOutcome> failed) {
+        BackgroundJob.startWithResult(name, logger, null, work, (outcome, value) -> {
+            if (outcome.isOk()) {
+                done.accept(value);
+            } else {
+                failed.accept(outcome);
+            }
+        });
     }
 }
