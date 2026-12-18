@@ -618,14 +618,14 @@ public class RenderedExportConfig {
      * Falls back to the configured downsample if DPI is disabled or pixel size
      * is unavailable.
      *
-     * @param pixelSizeMicrons the averaged pixel size in microns
+     * @param pixelSizeUm the averaged pixel size in microns
      * @return the effective downsample factor
      */
-    public double computeEffectiveDownsample(double pixelSizeMicrons) {
-        if (targetDpi <= 0 || pixelSizeMicrons <= 0 || Double.isNaN(pixelSizeMicrons))
+    public double computeEffectiveDownsample(double pixelSizeUm) {
+        if (targetDpi <= 0 || pixelSizeUm <= 0 || Double.isNaN(pixelSizeUm))
             return downsample;
         double targetPixelSize = 25400.0 / targetDpi; // microns per inch
-        return Math.max(1.0, targetPixelSize / pixelSizeMicrons);
+        return Math.max(1.0, targetPixelSize / pixelSizeUm);
     }
 
     // -----------------------------------------------------------------------

@@ -82,7 +82,7 @@ public class PanelLayoutPreview extends Pane {
     private final List<ImageInfo> infos = new ArrayList<>();
 
     /** Full-resolution size and microns per pixel (NaN if uncalibrated) of a source image. */
-    private record ImageInfo(int width, int height, double pixelSizeMicrons) {
+    private record ImageInfo(int width, int height, double pixelSizeUm) {
     }
 
     /** The recipe each cell is rendered with, for its output size and pixel size. */
@@ -404,8 +404,8 @@ public class PanelLayoutPreview extends Pane {
         if (info == null || info.width() <= 0 || info.height() <= 0) {
             return null;
         }
-        double ds = Math.max(1e-6, PanelImageExporter.recipeDownsample(recipe, info.pixelSizeMicrons()));
-        double um = info.pixelSizeMicrons() * ds;
+        double ds = Math.max(1e-6, PanelImageExporter.recipeDownsample(recipe, info.pixelSizeUm()));
+        double um = info.pixelSizeUm() * ds;
         if (recipe instanceof ObjectCropConfig occ) {
             // One crop per image, not the whole image
             double side = occ.getCropSize() + 2.0 * occ.getPadding();

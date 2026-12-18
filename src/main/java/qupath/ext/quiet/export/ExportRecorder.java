@@ -374,13 +374,13 @@ final class ExportRecorder {
      * @param barDownsample the downsample the renderer passes for the bar's pixel size
      * @return microns; NaN when no bar is drawn
      */
-    static double scaleBarMicrons(RenderedExportConfig config, double pixelSizeMicrons,
+    static double scaleBarMicrons(RenderedExportConfig config, double pixelSizeUm,
                                   int outWidth, int outHeight, double barDownsample) {
-        if (!config.scaleBar().show() || !(pixelSizeMicrons > 0)) {
+        if (!config.scaleBar().show() || !(pixelSizeUm > 0)) {
             return Double.NaN;
         }
         return ScaleBarRenderer.resolveLengthMicrons(outWidth, outHeight,
-                pixelSizeMicrons * barDownsample, 0);
+                pixelSizeUm * barDownsample, 0);
     }
 
     /**

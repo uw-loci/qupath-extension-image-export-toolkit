@@ -330,7 +330,7 @@ public final class PanelImageExporter {
                 }
                 Map<String, String> metadata = readMetadata(entry, imageData);
                 rendered.add(new RenderedCell(name, cell.image(), metadata,
-                        micronsPerPixel(imageData, config.getRecipeConfig()), cell.legend()));
+                        pixelSizeUm(imageData, config.getRecipeConfig()), cell.legend()));
                 renderedIndices.add(i);
                 try {
                     cellEntries.add(ExportRecorder.panelCellEntry(imageData,
@@ -384,8 +384,8 @@ public final class PanelImageExporter {
             largestHeight = Math.max(largestHeight, rc.image.getHeight());
             List<String> lines = CaptionRenderer.resolveLines(config, rc.name, rc.metadata);
             maxCaptionLines = Math.max(maxCaptionLines, lines.size());
-            cells.add(new PanelComposer.Cell(rc.image, lines, rc.micronsPerPixel));
-            if (!(rc.micronsPerPixel > 0)) {
+            cells.add(new PanelComposer.Cell(rc.image, lines, rc.pixelSizeUm));
+            if (!(rc.pixelSizeUm > 0)) {
                 uncalibrated.add(rc.name);
             }
         }
@@ -639,7 +639,7 @@ public final class PanelImageExporter {
      *
      * @return NaN if the image has no pixel size
      */
-    static double micronsPerPixel(ImageData<BufferedImage> imageData, Object recipe) {
+    static double pixelSizeUm(ImageData<BufferedImage> imageData, Object recipe) {
         var cal = imageData.getServer().getPixelCalibration();
         if (!cal.hasPixelSizeMicrons()) {
             return Double.NaN;
@@ -651,12 +651,12 @@ public final class PanelImageExporter {
     /**
      * The downsample a recipe renders at.
      *
-     * @param pixelSizeMicrons the image's pixel size, for a DPI-driven Rendered recipe; NaN if unknown
+     * @param pixelSizeUm the image's pixel size, for a DPI-driven Rendered recipe; NaN if unknown
      */
-    public static double recipeDownsample(Object recipe, double pixelSizeMicrons) {
+    public static double recipeDownsample(Object recipe, double pixelSizeUm) {
         if (recipe instanceof RenderedExportConfig rc) {
-            return rc.getTargetDpi() > 0 && pixelSizeMicrons > 0
-                    ? rc.computeEffectiveDownsample(pixelSizeMicrons) : rc.getDownsample();
+            return rc.getTargetDpi() > 0 && pixelSizeUm > 0
+                    ? rc.computeEffectiveDownsample(pixelSizeUm) : rc.getDownsample();
         }
         if (recipe instanceof RawExportConfig raw) {
             return raw.getDownsample();
@@ -802,7 +802,7 @@ public final class PanelImageExporter {
      * One image rendered to a cell, with resolved metadata.
      */
     record RenderedCell(String name, BufferedImage image,
-                        Map<String, String> metadata, double micronsPerPixel,
+                        Map<String, String> metadata, double pixelSizeUm,
                         LegendContent legend) {
     }
 }

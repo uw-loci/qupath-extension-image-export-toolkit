@@ -41,7 +41,7 @@ public final class PanelComposer {
     public static final class Cell {
         private final BufferedImage image;
         private final List<String> captionLines;
-        private final double micronsPerPixel;
+        private final double pixelSizeUm;
 
         /**
          * @param image        the rendered cell image (never null)
@@ -52,16 +52,16 @@ public final class PanelComposer {
         }
 
         /**
-         * @param micronsPerPixel microns per pixel of {@code image}; NaN if unknown
+         * @param pixelSizeUm microns per pixel of {@code image}; NaN if unknown
          */
-        public Cell(BufferedImage image, List<String> captionLines, double micronsPerPixel) {
+        public Cell(BufferedImage image, List<String> captionLines, double pixelSizeUm) {
             this.image = image;
             this.captionLines = captionLines != null ? List.copyOf(captionLines) : List.of();
-            this.micronsPerPixel = micronsPerPixel;
+            this.pixelSizeUm = pixelSizeUm;
         }
 
         public double getMicronsPerPixel() {
-            return micronsPerPixel;
+            return pixelSizeUm;
         }
 
         public BufferedImage getImage() {

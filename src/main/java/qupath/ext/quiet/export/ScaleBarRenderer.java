@@ -46,7 +46,7 @@ public class ScaleBarRenderer {
      * @param g2d              the graphics context to draw on
      * @param imageWidth       width of the output image in pixels
      * @param imageHeight      height of the output image in pixels
-     * @param pixelSizeMicrons physical size of one pixel in microns
+     * @param pixelSizeUm physical size of one pixel in microns
      *                         (must already account for downsample)
      * @param position         which corner to place the bar in
      * @param barColor         primary color of the bar and text (any Color)
@@ -56,10 +56,10 @@ public class ScaleBarRenderer {
      *                         scale bar and label for guaranteed visibility on busy backgrounds
      */
     public static void drawScaleBar(Graphics2D g2d, int imageWidth, int imageHeight,
-                                     double pixelSizeMicrons, Position position,
+                                     double pixelSizeUm, Position position,
                                      Color barColor, int fontSize, boolean boldText,
                                      boolean backgroundBox) {
-        drawScaleBar(g2d, imageWidth, imageHeight, pixelSizeMicrons, position,
+        drawScaleBar(g2d, imageWidth, imageHeight, pixelSizeUm, position,
                 barColor, fontSize, boldText, backgroundBox, 0);
     }
 
@@ -71,10 +71,10 @@ public class ScaleBarRenderer {
      *                      Shortened if it does not fit.
      */
     public static void drawScaleBar(Graphics2D g2d, int imageWidth, int imageHeight,
-                                     double pixelSizeMicrons, Position position,
+                                     double pixelSizeUm, Position position,
                                      Color barColor, int fontSize, boolean boldText,
                                      boolean backgroundBox, double lengthMicrons) {
-        drawScaleBar(g2d, imageWidth, imageHeight, pixelSizeMicrons, position, barColor,
+        drawScaleBar(g2d, imageWidth, imageHeight, pixelSizeUm, position, barColor,
                 fontSize, boldText, backgroundBox ? TextBackground.BOX : TextBackground.OUTLINE,
                 null, lengthMicrons);
     }
@@ -87,11 +87,11 @@ public class ScaleBarRenderer {
      * @param lengthMicrons bar length in microns; 0 = pick a "nice" length
      */
     public static void drawScaleBar(Graphics2D g2d, int imageWidth, int imageHeight,
-                                     double pixelSizeMicrons, Position position,
+                                     double pixelSizeUm, Position position,
                                      Color barColor, int fontSize, boolean boldText,
                                      TextBackground background, TextRenderUtils.Backdrop backdrop,
                                      double lengthMicrons) {
-        if (pixelSizeMicrons <= 0 || imageWidth <= 0 || imageHeight <= 0) {
+        if (pixelSizeUm <= 0 || imageWidth <= 0 || imageHeight <= 0) {
             return;
         }
 
@@ -107,11 +107,11 @@ public class ScaleBarRenderer {
                     RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
 
             double barLengthMicrons = resolveLengthMicrons(
-                    imageWidth, imageHeight, pixelSizeMicrons, lengthMicrons);
+                    imageWidth, imageHeight, pixelSizeUm, lengthMicrons);
             if (!(barLengthMicrons > 0)) {
                 return; // too small to draw
             }
-            int barLengthPx = (int) Math.round(barLengthMicrons / pixelSizeMicrons);
+            int barLengthPx = (int) Math.round(barLengthMicrons / pixelSizeUm);
 
             // Sizing
             int barHeight = barHeight(imageHeight);
@@ -200,14 +200,14 @@ public class ScaleBarRenderer {
      *         bar would be under 2 pixels
      */
     public static double resolveLengthMicrons(int imageWidth, int imageHeight,
-                                              double pixelSizeMicrons, double lengthMicrons) {
-        if (pixelSizeMicrons <= 0 || imageWidth <= 0 || imageHeight <= 0) {
+                                              double pixelSizeUm, double lengthMicrons) {
+        if (pixelSizeUm <= 0 || imageWidth <= 0 || imageHeight <= 0) {
             return Double.NaN;
         }
         double barLengthMicrons = lengthMicrons > 0
                 ? lengthMicrons
-                : pickNiceLength(imageWidth * pixelSizeMicrons * 0.15);
-        int barLengthPx = (int) Math.round(barLengthMicrons / pixelSizeMicrons);
+                : pickNiceLength(imageWidth * pixelSizeUm * 0.15);
+        int barLengthPx = (int) Math.round(barLengthMicrons / pixelSizeUm);
         if (barLengthPx < 2) {
             return Double.NaN;
         }
@@ -219,10 +219,10 @@ public class ScaleBarRenderer {
         while (barLengthPx > maxBarPx) {
             double shrunkMicrons = pickShorterNiceLength(barLengthMicrons);
             if (!(shrunkMicrons < barLengthMicrons)) {
-                return maxBarPx * pixelSizeMicrons;
+                return maxBarPx * pixelSizeUm;
             }
             barLengthMicrons = shrunkMicrons;
-            barLengthPx = (int) Math.round(barLengthMicrons / pixelSizeMicrons);
+            barLengthPx = (int) Math.round(barLengthMicrons / pixelSizeUm);
             if (barLengthPx < 2) {
                 return Double.NaN;
             }

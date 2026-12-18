@@ -36,19 +36,19 @@ public final class PanelCellGeometry {
      *
      * @param widths          image widths in pixels
      * @param heights         image heights in pixels
-     * @param micronsPerPixel microns per image pixel, per image
+     * @param pixelSizesUm microns per image pixel, per image
      * @return the shared value, or NaN if any image has no pixel size
      */
     public static double commonMicronsPerPixel(CellFitMode mode, int cellWidth, int cellHeight,
                                                double[] widths, double[] heights,
-                                               double[] micronsPerPixel) {
+                                               double[] pixelSizesUm) {
         if (widths.length == 0) {
             return Double.NaN;
         }
         double result = mode == CellFitMode.FILL_CROP || mode == CellFitMode.ACTUAL_SIZE
                 ? Double.POSITIVE_INFINITY : 0;
         for (int i = 0; i < widths.length; i++) {
-            double um = micronsPerPixel[i];
+            double um = pixelSizesUm[i];
             if (!(um > 0) || Double.isInfinite(um)) {
                 return Double.NaN;
             }
@@ -66,16 +66,16 @@ public final class PanelCellGeometry {
     /**
      * Place one image in its cell, centred.
      *
-     * @param micronsPerPixel microns per image pixel; NaN if unknown
+     * @param pixelSizeUm microns per image pixel; NaN if unknown
      * @param commonMicrons   the shared value from {@link #commonMicronsPerPixel}, or NaN
      *                        to fit each image on its own
      */
     public static Placement place(CellFitMode mode, int cellWidth, int cellHeight,
                                   double imageWidth, double imageHeight,
-                                  double micronsPerPixel, double commonMicrons) {
+                                  double pixelSizeUm, double commonMicrons) {
         double scale;
-        if (commonMicrons > 0 && micronsPerPixel > 0) {
-            scale = micronsPerPixel / commonMicrons;
+        if (commonMicrons > 0 && pixelSizeUm > 0) {
+            scale = pixelSizeUm / commonMicrons;
         } else {
             scale = switch (mode) {
                 case FIT_LETTERBOX -> Math.min(cellWidth / imageWidth, cellHeight / imageHeight);
@@ -85,7 +85,7 @@ public final class PanelCellGeometry {
         }
         double w = imageWidth * scale;
         double h = imageHeight * scale;
-        double um = micronsPerPixel > 0 ? micronsPerPixel / scale : Double.NaN;
+        double um = pixelSizeUm > 0 ? pixelSizeUm / scale : Double.NaN;
         return new Placement((cellWidth - w) / 2.0, (cellHeight - h) / 2.0, w, h, um);
     }
 
@@ -95,21 +95,21 @@ public final class PanelCellGeometry {
      * @param matchScale      true to draw every image at {@link #commonMicronsPerPixel}
      * @param widths          image widths in pixels
      * @param heights         image heights in pixels
-     * @param micronsPerPixel microns per image pixel, per image; NaN if unknown
+     * @param pixelSizesUm microns per image pixel, per image; NaN if unknown
      * @return one placement per image
      */
     public static java.util.List<Placement> placeAll(CellFitMode mode, boolean matchScale,
                                                      int cellWidth, int cellHeight,
                                                      double[] widths, double[] heights,
-                                                     double[] micronsPerPixel) {
+                                                     double[] pixelSizesUm) {
         double common = matchScale
                 ? commonMicronsPerPixel(mode, cellWidth, cellHeight, widths, heights,
-                        micronsPerPixel)
+                        pixelSizesUm)
                 : Double.NaN;
         var placements = new java.util.ArrayList<Placement>();
         for (int i = 0; i < widths.length; i++) {
             placements.add(place(mode, cellWidth, cellHeight, widths[i], heights[i],
-                    micronsPerPixel[i], common));
+                    pixelSizesUm[i], common));
         }
         return placements;
     }
