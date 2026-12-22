@@ -27,8 +27,36 @@ public final class OpenImages {
 
     private final Map<String, ImageData<BufferedImage>> byEntryId;
 
+    /** True when open entries are to be read from their saved data all the same. */
+    private final boolean readSavedCopies;
+
     private OpenImages(Map<String, ImageData<BufferedImage>> byEntryId) {
+        this(byEntryId, false);
+    }
+
+    private OpenImages(Map<String, ImageData<BufferedImage>> byEntryId, boolean readSavedCopies) {
         this.byEntryId = byEntryId;
+        this.readSavedCopies = readSavedCopies;
+    }
+
+    /**
+     * The same open images, for an export the user asked to make from the saved copies:
+     * {@link #get} and {@link #read} then answer with saved data, while {@link #live} still
+     * names the viewer's image data, so a workflow step is not written behind the viewer.
+     *
+     * @return a capture that reads every entry from its saved data
+     */
+    public OpenImages readingSavedCopies() {
+        return byEntryId.isEmpty() ? this : new OpenImages(byEntryId, true);
+    }
+
+    /**
+     * @param entry a project entry
+     * @return the viewer's image data when the entry is open in a viewer, whatever is read
+     *         for the export; otherwise null
+     */
+    public ImageData<BufferedImage> live(ProjectImageEntry<BufferedImage> entry) {
+        return entry == null ? null : byEntryId.get(entry.getID());
     }
 
     /**
@@ -80,10 +108,11 @@ public final class OpenImages {
 
     /**
      * @param entry a project entry
-     * @return the viewer's image data when the entry is open, otherwise null
+     * @return the viewer's image data when the entry is open and is to be read from the
+     *         viewer, otherwise null
      */
     public ImageData<BufferedImage> get(ProjectImageEntry<BufferedImage> entry) {
-        return entry == null ? null : byEntryId.get(entry.getID());
+        return entry == null || readSavedCopies ? null : byEntryId.get(entry.getID());
     }
 
     /**

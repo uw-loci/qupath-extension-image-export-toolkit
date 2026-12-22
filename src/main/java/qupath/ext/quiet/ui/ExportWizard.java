@@ -90,6 +90,9 @@ public class ExportWizard {
     private RawConfigPane rawConfigPane;
     private TiledConfigPane tiledConfigPane;
     private ObjectCropConfigPane objectCropConfigPane;
+
+    /** How open images are exported in the run being started; set by resolveOpenImages. */
+    private OpenImages exportOpenImages;
     private ImageSelectionPane imageSelectionPane;
 
     // Panel / Montage mode steps (created lazily on first PANEL navigation)
@@ -539,6 +542,9 @@ public class ExportWizard {
                     resources.getString("error.noImages"));
             return;
         }
+        if (!resolveOpenImages(selectedEntries)) {
+            return;
+        }
 
         boolean addToWorkflow = imageSelectionPane.isAddToWorkflow();
         boolean exportGeoJson = imageSelectionPane.isExportGeoJson();
@@ -567,6 +573,68 @@ public class ExportWizard {
                     resources.getString("error.title"),
                     "Failed to start export: " + error.reason());
         });
+    }
+
+    /**
+     * Decide how the images open in a viewer are exported. When one of the selected images is
+     * open with unsaved changes, ask: save it first, export its saved copy, or cancel.
+     *
+     * @param selected the images about to be exported
+     * @return false when the user canceled or a save failed; nothing is exported then
+     */
+    private boolean resolveOpenImages(List<ProjectImageEntry<BufferedImage>> selected) {
+        OpenImages open = ProjectScan.openImages(qupath);
+        List<ProjectImageEntry<BufferedImage>> changed = new ArrayList<>();
+        for (var entry : selected) {
+            var live = open.get(entry);
+            if (live != null && live.isChanged()) {
+                changed.add(entry);
+            }
+        }
+        if (changed.isEmpty()) {
+            exportOpenImages = open;
+            return true;
+        }
+        var saveBtn = new ButtonType(resources.getString("openImage.prompt.save"), ButtonBar.ButtonData.OTHER);
+        var savedCopyBtn =
+                new ButtonType(resources.getString("openImage.prompt.savedCopy"), ButtonBar.ButtonData.OTHER);
+        var cancelBtn = new ButtonType(resources.getString("button.cancel"), ButtonBar.ButtonData.CANCEL_CLOSE);
+        String names = changed.stream().map(e -> e.getImageName()).collect(java.util.stream.Collectors.joining(", "));
+        var alert = new Alert(
+                Alert.AlertType.CONFIRMATION,
+                String.format(resources.getString("openImage.prompt.content"), names),
+                saveBtn,
+                savedCopyBtn,
+                cancelBtn);
+        alert.setTitle(resources.getString("openImage.prompt.title"));
+        alert.setHeaderText(resources.getString("openImage.prompt.header"));
+        alert.initOwner(qupath.getStage());
+        alert.getDialogPane().setMinHeight(javafx.scene.layout.Region.USE_PREF_SIZE);
+        for (ButtonType type : alert.getButtonTypes()) {
+            ((Button) alert.getDialogPane().lookupButton(type)).setDefaultButton(type == cancelBtn);
+        }
+        var answer = alert.showAndWait().orElse(cancelBtn);
+        if (answer == saveBtn) {
+            for (var entry : changed) {
+                try {
+                    entry.saveImageData(open.get(entry));
+                } catch (Exception e) {
+                    logger.error("Could not save {} before the export", entry.getImageName(), e);
+                    Dialogs.showErrorMessage(
+                            resources.getString("error.title"),
+                            String.format(resources.getString("openImage.saveFailed"), entry.getImageName(),
+                                    e.getMessage()));
+                    return false;
+                }
+            }
+            exportOpenImages = open;
+            return true;
+        }
+        if (answer == savedCopyBtn) {
+            exportOpenImages = open.readingSavedCopies();
+            return true;
+        }
+        return false;
     }
 
     /**
@@ -876,6 +944,9 @@ public class ExportWizard {
             if (orderedEntries.isEmpty()) {
                 orderedEntries = imageSelectionPane.getSelectedEntries();
             }
+            if (!resolveOpenImages(orderedEntries)) {
+                return false;
+            }
 
             currentTask = BatchExportTask.forPanel(
                     orderedEntries, panelConfig, classifier, mapSource,
@@ -1144,7 +1215,8 @@ public class ExportWizard {
                 project == null ? null
                         : project.getImageList().stream().map(e -> e.getImageName()).toList());
         currentTask.setHashSources(imageSelectionPane.isHashSourceFiles());
-        currentTask.setOpenImages(ProjectScan.openImages(qupath));
+        currentTask.setOpenImages(exportOpenImages != null ? exportOpenImages : ProjectScan.openImages(qupath));
+        exportOpenImages = null;
         currentTask.setRepresentativeSelection(imageSelectionPane.getAppliedSuggestion());
         var progressBar = activeProgressBar();
         var statusLabel = activeStatusLabel();

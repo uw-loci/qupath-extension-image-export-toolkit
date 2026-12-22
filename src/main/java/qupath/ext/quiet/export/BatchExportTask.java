@@ -475,7 +475,7 @@ public class BatchExportTask extends Task<ExportResult> {
      */
     private void addPanelWorkflowStep() {
         for (var entry : entries) {
-            ImageData<BufferedImage> openData = openImages.get(entry);
+            ImageData<BufferedImage> openData = openImages.live(entry);
             if (openData != null) {
                 addStepToOpenImage(openData, "Panel / Montage Export", entry.getImageName());
                 continue;
@@ -764,8 +764,11 @@ public class BatchExportTask extends Task<ExportResult> {
                 case OBJECT_CROPS -> "Object Crop Export";
                 case PANEL -> "Panel / Montage Export";
             };
-            if (openImages.get(entry) == imageData) {
-                addStepToOpenImage(imageData, stepName, entry.getImageName());
+            ImageData<BufferedImage> liveData = openImages.live(entry);
+            if (liveData != null) {
+                // Also when the saved copy was exported: a step saved behind the viewer is lost
+                // the next time the viewer's image is saved.
+                addStepToOpenImage(liveData, stepName, entry.getImageName());
                 return;
             }
             imageData.getHistoryWorkflow().addStep(

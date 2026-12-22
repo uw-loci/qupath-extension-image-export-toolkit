@@ -25,7 +25,7 @@ changed default or unit that alters output is named in the release notes.
 | Methods text | the suggested methods paragraph built from what the export set or read | `export/MethodsText` |
 | Advice | notes on common figure mistakes for the current selection and settings | `advice/` |
 | Journal check | comparison of a panel figure with one journal's figure rules | `journal/` |
-| Open images | the project entries open in a viewer; an export takes these from the viewer, unsaved changes included | `export/OpenImages` |
+| Open images | the project entries open in a viewer; the wizard exports these from the viewer, and asks first when one has unsaved changes (save, export the saved copy, or cancel) | `export/OpenImages`, `ExportWizard.resolveOpenImages` |
 | Pixel size | `pixelSizeUm` on parameters, locals and private members; public names that say `Microns` are frozen (see below) | |
 
 ## Look-alikes that stay separate
@@ -74,7 +74,8 @@ Add to them; do not rename or remove.
   say `Microns`.
 - **Generated scripts**: a script copied from an earlier version must still run, so the output
   of a script generator changes only to follow a change in what the export itself writes.
-- **Window titles** `QuIET - Image Export Wizard` and `QuIET - Representative Images`: saved
+- **Window titles** `QuIET - Image Export Wizard`, `QuIET - Representative Images` and
+  `QuIET - Unsaved Changes in Open Image`: saved
   window positions are keyed on the title.
 
 Nothing is written to an image except the workflow step (to the viewer's data for an open
