@@ -50,6 +50,7 @@ public final class MapLayer implements AutoCloseable {
     private final String unit;
     private final MapPlacement placement;
     private final double axialPeriod;
+    private final boolean clockwiseAngles;
     private final List<String> classNames;
     private final int[] classColors;
 
@@ -124,6 +125,29 @@ public final class MapLayer implements AutoCloseable {
     public MapLayer(ImageServer<BufferedImage> server, boolean ownsServer, int channel,
                     String unit, int baseWidth, int baseHeight,
                     MapPlacement placement, double axialPeriod, List<String> classNames) {
+        this(server, ownsServer, channel, unit, baseWidth, baseHeight, placement, axialPeriod, false, classNames);
+    }
+
+    /**
+     * @param server          the map server
+     * @param ownsServer      true to close the server with this layer
+     * @param channel         zero-based channel to draw
+     * @param unit            the channel's unit, or null
+     * @param baseWidth       width of the base image
+     * @param baseHeight      height of the base image
+     * @param placement       where the map's grid sits on the base image; null to stretch the map
+     *                        over the whole image
+     * @param axialPeriod     the period of an angle channel (180 for an orientation in degrees),
+     *                        or 0 for an ordinary value
+     * @param clockwiseAngles true if the map's angles run clockwise; they are turned
+     *                        counterclockwise as they are read
+     * @param classNames      class names by index for a class-index channel, or null
+     * @throws IllegalArgumentException if the placement does not fit the map or the base image
+     */
+    public MapLayer(ImageServer<BufferedImage> server, boolean ownsServer, int channel,
+                    String unit, int baseWidth, int baseHeight,
+                    MapPlacement placement, double axialPeriod, boolean clockwiseAngles,
+                    List<String> classNames) {
         this.server = server;
         this.ownsServer = ownsServer;
         this.channel = channel;
@@ -131,6 +155,7 @@ public final class MapLayer implements AutoCloseable {
         this.unit = unit;
         this.placement = placement;
         this.axialPeriod = axialPeriod > 0 ? axialPeriod : 0;
+        this.clockwiseAngles = clockwiseAngles && this.axialPeriod > 0;
         this.classNames = classNames == null || classNames.isEmpty() ? null : List.copyOf(classNames);
         if (this.classNames != null) {
             classColors = new int[this.classNames.size()];
@@ -191,6 +216,11 @@ public final class MapLayer implements AutoCloseable {
     /** The period of an angle channel, or 0 for an ordinary value. */
     public double axialPeriod() {
         return axialPeriod;
+    }
+
+    /** True when the map's angles run clockwise and are turned counterclockwise as they are read. */
+    public boolean hasClockwiseAngles() {
+        return clockwiseAngles;
     }
 
     /** Class names by index for a class-index channel, or null. */
@@ -462,8 +492,18 @@ public final class MapLayer implements AutoCloseable {
                 RegionRequest.createInstance(server.getPath(), mds, mx, my, mw, mh));
         if (img == null) throw new java.io.IOException("the map returned no pixels for this region");
         var raster = img.getRaster();
-        return new Band(raster.getSamples(0, 0, raster.getWidth(), raster.getHeight(), channel,
-                (float[]) null), raster.getWidth(), raster.getHeight());
+        return new Band(turned(raster.getSamples(0, 0, raster.getWidth(), raster.getHeight(), channel,
+                (float[]) null)), raster.getWidth(), raster.getHeight());
+    }
+
+    /** Clockwise angles of period P turned counterclockwise in place, a to (P - a) mod P. */
+    private float[] turned(float[] values) {
+        if (!clockwiseAngles) return values;
+        for (int i = 0; i < values.length; i++) {
+            double t = (axialPeriod - values[i]) % axialPeriod;
+            values[i] = (float) (t < 0 ? t + axialPeriod : t);
+        }
+        return values;
     }
 
     /**
@@ -522,7 +562,7 @@ public final class MapLayer implements AutoCloseable {
             System.arraycopy(strips.get(s), 0, data, offset, width * heights.get(s));
             offset += width * heights.get(s);
         }
-        return new Band(data, width, height);
+        return new Band(turned(data), width, height);
     }
 
     /**

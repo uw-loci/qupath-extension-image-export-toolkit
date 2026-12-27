@@ -219,6 +219,7 @@ public interface MapOverlaySource {
                 }
                 String unit = TiffDescription.channelUnits(description).get(c);
                 double period = TiffDescription.channelAxialPeriods(description).getOrDefault(c, 0.0);
+                boolean clockwise = TiffDescription.hasClockwiseAngles(description);
                 List<String> classes = classNames(server, c);
                 logger.debug("Map overlay {} channel {} ({}){}{}{}", file, c, server.getChannel(c).getName(),
                         placement == null ? ", stretched" : ", " + placement.describe(),
@@ -226,7 +227,7 @@ public interface MapOverlaySource {
                         classes == null ? "" : ", classes " + classes);
                 try {
                     return new MapLayer(server, true, c, unit, base.getWidth(), base.getHeight(),
-                            placement, period, classes);
+                            placement, period, clockwise, classes);
                 } catch (IllegalArgumentException e) {
                     throw new IllegalArgumentException(file.getName() + ": " + e.getMessage(), e);
                 }

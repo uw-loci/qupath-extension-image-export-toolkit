@@ -28,6 +28,11 @@ public final class TiffDescription {
     private static final Pattern AXIAL_ROW = Pattern.compile(
             "\\[(\\d+)]\\s*name=[^\\r\\n]*?;\\s*axial=([0-9.]+)");
 
+    /** How every map file written by Fiber Analysis starts its description. */
+    private static final String FIBER_ANALYSIS_MAP = "FiberAnalysis density map";
+
+    private static final Pattern COUNTERCLOCKWISE = Pattern.compile("Angles:[^\\r\\n]*counterclockwise");
+
     private TiffDescription() {
     }
 
@@ -120,6 +125,19 @@ public final class TiffDescription {
             }
         }
         return periods;
+    }
+
+    /**
+     * Whether a map's angle channels run clockwise from horizontal. Fiber Analysis wrote them that
+     * way before its map files carried an {@code Angles:} line; they now run counterclockwise.
+     * Angles from any other tool are taken as written.
+     *
+     * @param description the description text, may be null
+     * @return true if the angles have to be turned to run counterclockwise
+     */
+    public static boolean hasClockwiseAngles(String description) {
+        return description != null && description.contains(FIBER_ANALYSIS_MAP)
+                && !COUNTERCLOCKWISE.matcher(description).find();
     }
 
     private static ByteBuffer readBuf(RandomAccessFile raf, int n, ByteOrder order) throws IOException {

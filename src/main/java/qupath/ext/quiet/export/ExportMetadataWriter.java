@@ -280,7 +280,8 @@ public class ExportMetadataWriter {
                     + " and its values are filled per cell (nearest) or blended between cell centers"
                     + " (bilinear) as it says; a map without one is stretched over the whole image"
                     + " and blended. A channel marked axial=P is blended as an angle and drawn from"
-                    + " 0 to P unless the range is fixed; a class-index channel is drawn in its"
+                    + " 0 to P unless the range is fixed; the clockwise angles of an older Fiber"
+                    + " Analysis map are turned counterclockwise first; a class-index channel is drawn in its"
                     + " classes' colors.");
         }
         lines.add("");

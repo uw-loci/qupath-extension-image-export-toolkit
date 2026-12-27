@@ -98,6 +98,7 @@ Every single-image export also generates a **Groovy script** that you can copy, 
 - Split-channel and split-stain files exported with a target DPI carried a scale bar with the wrong label (the label assumed the configured downsample instead of the one used). Fixed.
 - **One Image Per Annotation** files are numbered from top to bottom and then left to right. Before, the numbering could change between runs, so the numbers can differ from earlier exports.
 - **Show names** did nothing up to 1.5.1; an export with it ticked now shows names.
+- The angles in older Fiber Analysis map files, which ran clockwise, are turned counterclockwise as they are read, so an exported angle map shows mirrored colors compared with one from 1.5.1. A fixed color range set on such a channel now applies to the turned angles.
 - Exports with **Current Viewer Settings**, **Saved Preset** or **Global Matched** no longer overwrite each exported image's saved brightness, contrast and channel colors in the project. Up to 1.5.1, with **Add to Workflow** ticked (the default), these were replaced by the export's settings.
 - With a target DPI, `export_info.txt` now gives the resolution actually used. Up to 1.5.1 its header gave the configured downsample.
 - Switching from Simple to Advanced shows the **Split Channel Export** and **Split Stains** sections straight away. Up to 1.5.1 they appeared only after reopening the wizard.
@@ -319,7 +320,7 @@ The **Map File** box offers four examples:
 
 **Check** finds the open image's map file and reports it under the box, for example `Open image: slide_1.ome.tif_density.ome.tif (574 x 429, 11 channels, float32)`, then fills **Map Channel** with the file's channel names. The same channel name is used for every image. Two kinds of channel are drawn differently, and a note under **Map Channel** says when one is picked:
 
-- **An angle**, marked `axial=180` in the map file (Fiber Analysis marks *Mean angle (deg)* this way). Orientations of 1 and 179 degrees are 2 degrees apart, so the channel is blended as an angle and colored from 0 to 180 unless **Color Range** is **Fixed**: a per-image or percentile range would turn the color wheel between images. Picking the channel selects **Fixed**, 0 to 180, and the **Angle (cyclic)** colormap when one is installed (Fiber Analysis installs it).
+- **An angle**, marked `axial=180` in the map file (Fiber Analysis marks *Mean angle (deg)* this way). Orientations of 1 and 179 degrees are 2 degrees apart, so the channel is blended as an angle and colored from 0 to 180 unless **Color Range** is **Fixed**: a per-image or percentile range would turn the color wheel between images. Picking the channel selects **Fixed**, 0 to 180, and the **Angle (cyclic)** colormap when one is installed (Fiber Analysis installs it). Fiber Analysis measures angles counterclockwise from horizontal. Its older maps held them clockwise, so QuIET turns those as it reads them (a stored 150 is drawn as 30), and old and new maps of the same tissue get the same colors. An angle map exported with QuIET 1.5.1 or earlier shows the clockwise colors.
 - **A class index**, a channel named *... class index* in a map that also holds one `P(<class>)` channel per class, as a Fiber Analysis window classifier writes. Each whole number is drawn in that class's QuPath color. A NaN (the model abstained), or a number that names no class, is left uncovered. The channel is never blended, and the color scale bar becomes a legend of the classes.
 
 **Where the map is drawn.** A map file can say where it belongs. When its image description has a line such as
@@ -460,7 +461,7 @@ The five labels are the range's minimum, quartiles and maximum, rounded to 2 dec
 For tools that write map files, QuIET reads these from the TIFF's image description (classic TIFF or BigTIFF):
 
 - a channel's unit, from a row `[index] name=...; unit=...`;
-- an angle channel, from `; axial=P` on its row (P is the period, 180 for an orientation in degrees);
+- an angle channel, from `; axial=P` on its row (P is the period, 180 for an orientation in degrees); angles are drawn as written, except in older Fiber Analysis maps (see *An angle* above);
 - where the grid sits, from a `Placement:` line (see *Where the map is drawn*);
 - the threshold, from a `Threshold:` line (see *Maps cut at different thresholds*).
 

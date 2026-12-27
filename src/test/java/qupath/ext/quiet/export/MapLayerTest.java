@@ -283,6 +283,22 @@ class MapLayerTest {
     }
 
     @Test
+    void clockwiseAnglesAreTurned() throws Exception {
+        // An older Fiber Analysis map stores a line at 30 deg counterclockwise as 150
+        var server = grid(List.of("Mean angle (deg)"), 4, 1, new float[][]{{150, 60, 0, Float.NaN}});
+        for (long limit : new long[]{Long.MAX_VALUE, 1}) { // read in one piece, and in strips
+            try (var layer = new MapLayer(server, false, 0, "deg", 40, 10,
+                    placement(40, 10, 10, 0, 0, 4, 1, false), 180, true, null)) {
+                layer.setSingleReadLimit(limit);
+                assertArrayEquals(new float[]{30, 120, 0, Float.NaN}, layer.read(0, 0, 40, 10, 1).data(), 1e-4f);
+            }
+        }
+        assertArrayEquals(new float[]{150, 60, 0, Float.NaN},
+                server.readRegion(qupath.lib.regions.RegionRequest.createInstance(server)).getRaster()
+                        .getSamples(0, 0, 4, 1, 0, (float[]) null), "the map's own pixels are untouched");
+    }
+
+    @Test
     void classIndexInClassColors() throws Exception {
         var names = List.of("P(QuIET test tumor)", "P(QuIET test stroma)", "Predicted class index");
         float nan = Float.NaN;

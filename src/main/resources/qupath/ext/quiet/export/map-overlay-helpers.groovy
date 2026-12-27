@@ -164,6 +164,23 @@ def mapAxialPeriod(String description, int c) {
     return 0d
 }
 
+// True for a Fiber Analysis map with no counterclockwise 'Angles:' line: its angles run clockwise
+def mapAnglesClockwise(String description) {
+    return description != null && description.contains('FiberAnalysis density map') &&
+            !(description =~ /Angles:[^\r\n]*counterclockwise/).find()
+}
+
+// Clockwise angles of period P turned counterclockwise in place, a to (P - a) mod P
+def mapTurnAngles(layer, float[] values) {
+    if (!layer.clockwise || !(layer.period > 0)) return values
+    double p = layer.period
+    for (int i = 0; i < values.length; i++) {
+        double t = (p - values[i]) % p
+        values[i] = (float) (t < 0 ? t + p : t)
+    }
+    return values
+}
+
 // Class names for a '... class index' channel: the map's P(<class>) channels in order; null otherwise
 def mapClassNames(server, int c) {
     String name = server.getChannel(c).getName()
@@ -217,6 +234,7 @@ def openMapLayer(project, entry, imageData, String source, densityBuilder, Strin
             rgb == null ? 0x808080 : (rgb & 0xFFFFFF)
         }
         def layer = [server: server, channel: c, period: mapAxialPeriod(description, c),
+                     clockwise: mapAnglesClockwise(description),
                      classNames: classNames, classColors: classColors]
         if (placement != null) {
             if (placement.gridWidth != server.getWidth() || placement.gridHeight != server.getHeight())
@@ -255,7 +273,7 @@ def readMapPixels(layer, int mx, int my, int mw, int mh, double mds) {
         def img = server.readRegion(RegionRequest.createInstance(server.getPath(), mds, mx, my, mw, mh))
         if (img == null) throw new IOException('the map returned no pixels for this region')
         def raster = img.getRaster()
-        return [data: raster.getSamples(0, 0, raster.getWidth(), raster.getHeight(), layer.channel, (float[]) null),
+        return [data: mapTurnAngles(layer, raster.getSamples(0, 0, raster.getWidth(), raster.getHeight(), layer.channel, (float[]) null)),
                 width: raster.getWidth(), height: raster.getHeight()]
     }
     int stripRows = (int) Math.max(1, Math.round(256 * mds))
@@ -294,7 +312,7 @@ def readMapPixels(layer, int mx, int my, int mw, int mh, double mds) {
         System.arraycopy(s, 0, data, off, s.length)
         off += s.length
     }
-    return [data: data, width: width, height: height]
+    return [data: mapTurnAngles(layer, data), width: width, height: height]
 }
 
 // The map cells under an image region plus a margin for blending:

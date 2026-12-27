@@ -81,6 +81,18 @@ class TiffDescriptionTest {
     }
 
     @Test
+    void onlyOldFiberAnalysisMapsAreClockwise() {
+        String old = "FiberAnalysis density map. Pixel type: float32\n"
+                + "Channels:\n  [5] name=Mean angle (deg); unit=deg; axial=180\n";
+        assertTrue(TiffDescription.hasClockwiseAngles(old));
+        assertFalse(TiffDescription.hasClockwiseAngles(old.replace("Channels:",
+                "Angles: counterclockwise from horizontal, 0 to 180 deg\nChannels:")));
+        assertFalse(TiffDescription.hasClockwiseAngles(old.replace("FiberAnalysis", "Another tool's")),
+                "another tool's angles are drawn as written");
+        assertFalse(TiffDescription.hasClockwiseAngles(null));
+    }
+
+    @Test
     void parsesAxialPeriods() {
         String d = "Channels:\n"
                 + "  [0] name=Fiber coverage (%); unit=%\n"

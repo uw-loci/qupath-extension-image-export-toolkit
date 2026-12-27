@@ -150,6 +150,11 @@ class MapOverlayHelpersScriptTest {
             assertEquals(TiffDescription.channelAxialPeriods(d).getOrDefault(c, 0.0),
                     ((Number) helpers.invokeMethod("mapAxialPeriod", new Object[]{d, c})).doubleValue(), "channel " + c);
         }
+        String old = "FiberAnalysis density map. Pixel type: float32\nChannels:\n";
+        for (String s : new String[]{old, old + "Angles: counterclockwise from horizontal", "Another map", null}) {
+            assertEquals(TiffDescription.hasClockwiseAngles(s),
+                    helpers.invokeMethod("mapAnglesClockwise", new Object[]{s}), s);
+        }
     }
 
     /** The layer the script's openMapLayer builds, for a map file with this geometry. */
@@ -166,6 +171,7 @@ class MapOverlayHelpersScriptTest {
         m.put("cellH", cellH);
         m.put("bilinear", layer.placement() == null || layer.placement().bilinear());
         m.put("period", layer.axialPeriod());
+        m.put("clockwise", layer.hasClockwiseAngles());
         m.put("classNames", layer.classNames());
         m.put("classColors", layer.isClassChannel()
                 ? java.util.Arrays.stream(layer.classColors()).boxed().toList() : null);
@@ -227,6 +233,12 @@ class MapOverlayHelpersScriptTest {
                     }
                 }
             }
+        }
+        // An older Fiber Analysis map, whose clockwise angles are turned
+        try (var layer = new MapLayer(server, false, 1, null, sw, sh,
+                MapLayerTest.placement(sw, sh, 8, 6.5, 6, gw, gh, true), 180, true, null)) {
+            var sl = scriptLayer(layer, server, 1, 6.5, 6, 8, 8);
+            assertSamePaint(layer, sl, cfg(RenderedExportConfig.MapRangeMode.FIXED, 10, 40), false, 0, 0, sw, sh, 1);
         }
         // A stretched map (no placement), as before
         try (var layer = new MapLayer(server, false, 0, null, sw, sh)) {
